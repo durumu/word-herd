@@ -1,5 +1,5 @@
 // Names order tied players for display only.
-const compareRank = (a, b) => a.average - b.average || b.wins - a.wins
+const compareRank = (a, b) => a.average - b.average || b.wins - a.wins || b.played - a.played
 
 // Historical entries store successful guesses only. Derive the penalty so old
 // rooms and new rooms use exactly the same scoring rule.

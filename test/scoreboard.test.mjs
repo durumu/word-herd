@@ -41,6 +41,25 @@ test('more wins break equal averages and identical records share a medal', () =>
   )
 })
 
+test('more games break a tie only after average and wins match', () => {
+  const rows = rankedScores(
+    [
+      { id: 'a', name: 'Ash', played: 3, solved: 3, guesses: 12, wins: 1 },
+      { id: 'b', name: 'Bea', played: 2, solved: 2, guesses: 8, wins: 2 },
+      { id: 'z', name: 'Zoe', played: 5, solved: 4, guesses: 13, wins: 1 },
+    ],
+    []
+  )
+  assert.deepEqual(
+    rows.map((row) => [row.name, row.rank]),
+    [
+      ['Bea', 1],
+      ['Zoe', 2],
+      ['Ash', 3],
+    ]
+  )
+})
+
 test('only the top three ranks get medals', () => {
   assert.deepEqual([1, 2, 3, 4, 11, undefined].map(medalSuffix), [
     '\u00a0🥇',
