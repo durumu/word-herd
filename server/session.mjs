@@ -112,7 +112,7 @@ export class RoomSession {
     this.alarmAt = next
     return this.ctx.storage.setAlarm(next)
   }
-  async publish(now, { buffer = false, joining } = {}) {
+  async publish(now, { buffer = false, joining, refreshScores = false } = {}) {
     const s = this.room,
       sockets = this.ctx.getWebSockets()
     if (s.expires <= now) {
@@ -151,7 +151,7 @@ export class RoomSession {
     if (!copies || failed) jobs.push(this.ctx.storage.put('room', checkpoint(s, this.alarmAt)))
     for (const [ws, me] of recipients) {
       try {
-        ws.send(JSON.stringify(view(s, me, now, ws === joining)))
+        ws.send(JSON.stringify(view(s, me, now, refreshScores || ws === joining)))
       } catch {
         /* close handler owns disconnect */
       }

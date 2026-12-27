@@ -1,3 +1,4 @@
+import { authorize, consolidate } from './recovery.mjs'
 import { route } from './routes.mjs'
 import { DurableObject } from 'cloudflare:workers'
 import { RoomSession } from './session.mjs'
@@ -54,6 +55,14 @@ export default {
     if (kind === 'game') return gamePage(req, env, code)
     const room = (code) => env.ROOMS.get(env.ROOMS.idFromName(code))
     if (req.headers.get('Origin') !== url.origin) return fail('Invalid origin', 403)
+    if (url.pathname === '/api/score-recovery') {
+      const op = await authorize(req, Date.now())
+      if (!op) return fail('Not found', 404)
+      return room(op.room).fetch('https://room/recover', {
+        method: 'POST',
+        body: JSON.stringify(op),
+      })
+    }
     if (req.method === 'POST' && url.pathname === '/api/create') {
       for (let i = 0; i < 12; i++) {
         const code = Array.from({ length: 4 }, () =>
@@ -80,6 +89,14 @@ export class HerdRoom extends DurableObject {
   }
   async fetch(req) {
     const now = Date.now()
+    if (req.url === 'https://room/recover' && req.method === 'POST') {
+      const { room, name, commit } = await req.json()
+      const state = this.session.room
+      if (!state || state.room !== room || state.expires <= now) return fail('Expired', 404)
+      const result = consolidate(state, name, commit)
+      if (result.total) await this.session.publish(now, { refreshScores: true })
+      return Response.json(result, { headers: { 'Cache-Control': 'no-store' } })
+    }
     if (req.method === 'POST') {
       if (this.session.room && this.session.room.expires > now) return fail('Taken', 409)
       await this.session.create(new URL(req.url).pathname.split('/').pop(), now)
