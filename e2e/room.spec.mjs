@@ -127,7 +127,7 @@ test('system colors and installation from a room invite', async ({ page }) => {
 test('a confirmed solve celebrates once, reactions follow the sender and reconnecting persists', async ({
   page,
 }) => {
-  const players = ['Blue', 'Mint'].map((name) => ({
+  const players = ['Blue', 'Mint', 'Gold'].map((name) => ({
     name,
     id: name,
     solved: false,
@@ -178,9 +178,13 @@ test('a confirmed solve celebrates once, reactions follow the sender and reconne
   expect(await page.evaluate(() => window.buzzes)).toEqual(0)
   Object.assign(players[0], { solved: true, words: ['CRANE'], rows: ['ggggg'] })
   snapshot()
-  await expect(page.locator('.got-it')).toHaveText('GOT IT!')
   await expect(page.locator('#live')).toContainText('GOD MODE')
+  await expect(page.locator('.got-it')).toHaveCount(0)
   await button(page, 'View board for Mint').tap()
+  Object.assign(players[1], { solved: true, words: ['CRANE'], rows: ['ggggg'] })
+  snapshot()
+  await expect(page.locator('.got-it')).toHaveText('GOT IT!')
+  await expect(page.locator('.got-it')).toHaveAttribute('aria-label', 'Mint got it!')
   await button(page, 'React').tap()
   await button(page, 'Applause').tap()
   await expect(page.locator('.reaction')).toHaveText('👏')
@@ -193,10 +197,11 @@ test('a confirmed solve celebrates once, reactions follow the sender and reconne
   expect(socket !== first).toBe(true)
   snapshot()
   await expect(page.locator('#live')).toContainText('GOD MODE')
-  Object.assign(players[1], { solved: true, words: ['CRANE'], rows: ['ggggg'] })
-  const result = { stage: 'over', round: 1, answer: 'CRANE', photoFinish: { count: 2, guesses: 1 } }
+  Object.assign(players[2], { solved: true, words: ['STONE', 'CRANE'], rows: ['nnnng', 'ggggg'] })
+  const result = { stage: 'over', round: 2, answer: 'CRANE', photoFinish: { count: 2, guesses: 1 } }
   snapshot(result)
-  await expect(page.locator('.got-it')).toHaveText(['TIED!', 'TIED!'])
+  await expect(page.locator('.got-it').filter({ hasText: 'TIED!' })).toHaveCount(2)
+  await expect(page.locator('[aria-label="Blue tied for first!"]')).toBeVisible()
   await expect(page.locator('#game')).not.toContainText('Photo finish')
   await expect(page.locator('.got-it')).toHaveCount(0)
   snapshot(result)
