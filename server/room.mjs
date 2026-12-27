@@ -203,11 +203,11 @@ export function act(s, p, m, now) {
   } else throw Error('Unknown action')
   advance(s, now)
 }
-// A confirmed hit is green immediately in its owner's view. The shared
-// row stays buffered until everyone submits, just like any other guess.
+// Everyone sees a confirmed solve immediately. Only authorized viewers get
+// the letters. The shared row stays buffered until everyone submits.
 function playerView(s, p, me, canSeeWords) {
   const visible = p === me || canSeeWords
-  const hit = p === me && p.pending === s.answer
+  const hit = p.pending === s.answer
   const words = hit ? [...p.words, p.pending] : p.words
   return {
     name: p.name,
@@ -217,7 +217,7 @@ function playerView(s, p, me, canSeeWords) {
     rows: words.map((w) => score(w, s.answer)),
     solved: hit || solved(s, p),
     words: visible ? words : undefined,
-    pending: hit ? '' : visible ? p.pending : Boolean(p.pending),
+    pending: visible ? (hit ? '' : p.pending) : !hit && Boolean(p.pending),
     auto: p.auto,
   }
 }

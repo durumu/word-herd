@@ -2,7 +2,7 @@
 
 Up to eleven people try to solve the same five-letter word in six guesses. Create a room, copy the invite link, and start playing. Friends can join mid-game and catch up from row one.
 
-Guesses reveal together. As soon as the server confirms your solution, **GOD MODE** lets you inspect other boards, including newly submitted guesses. Everyone can see all boards at the end. The trophy opens the room scoreboard. Lowest average turns ranks first, with misses counting as seven. Any player can start the next game.
+Correct guesses turn green immediately for everyone. Other guesses reveal together. As soon as the server confirms your solution, **GOD MODE** lets you inspect other boards, including newly submitted guesses. Everyone can see all boards at the end. The trophy opens the room scoreboard. Lowest average turns ranks first, with misses counting as seven. Any player can start the next game.
 
 ## Run locally
 

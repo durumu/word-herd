@@ -458,7 +458,7 @@ test('any player can rematch, opted-out players keep row one and stale starts ca
   advance(s, 5002)
   assert.equal(s.game, 2)
 })
-test('a correct guess immediately unlocks the solver alone before the shared reveal', () => {
+test('everyone sees a solved row immediately but only the solver unlocks letters', () => {
   const s = create(2),
     [me] = s.players
   guess(s, 0, 'LEMON')
@@ -470,12 +470,21 @@ test('a correct guess immediately unlocks the solver alone before the shared rev
   assert.equal(waiting.players[0].rows.at(-1), 'ggggg')
   assert.deepEqual(waiting.players[1].words, ['CRANE'])
   assert.equal(render(390, 664, waiting, 5).message, 'GOD MODE')
-  const peer = view(s, s.players[1], 5).players[1]
-  assert.equal(peer.solved, false)
-  assert.equal(peer.pending, true)
+  const guest = view(s, s.players[1], 5)
+  const peer = guest.players[1]
+  assert.equal(peer.solved, true)
+  assert.equal(peer.pending, false)
   assert.equal(peer.words, undefined)
-  assert.equal(peer.rows.length, 1)
+  assert.equal(peer.rows.length, 2)
+  assert.equal(peer.rows[1], 'ggggg')
+  assert(!JSON.stringify(guest).includes('EVICT'))
+  const board = render(390, 664, guest, 5)
+  assert.equal(board.message, 'Your turn')
+  assert.match(board.descriptions[1], /correct, correct, correct, correct, correct/)
+  assert.doesNotMatch(board.descriptions[1], /submitted/)
+  assert.equal(s.round, 1)
   guess(s, 1, 'STUNG')
+  assert.deepEqual(view(s, s.players[1], 6).players[1].rows, peer.rows)
   const revealed = view(s, me, 6)
   assert.equal(revealed.players[0].rows.at(-1), 'ggggg')
   assert.equal(revealed.players[0].solved, true)
