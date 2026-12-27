@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { rankedScores } from '../client/scoreboard.mjs'
+import { rankedScores, rankLabel } from '../client/scoreboard.mjs'
 
 test('rank by average including seven per miss, regardless of wins, then list unranked seats', () => {
   const a = { id: 'a', name: 'Blue', played: 3, solved: 2, guesses: 5, wins: 2 }
@@ -19,4 +19,8 @@ test('rank by average including seven per miss, regardless of wins, then list un
       ['e', undefined, undefined],
     ]
   )
+})
+
+test('only the top three ranks get medals', () => {
+  assert.deepEqual([1, 2, 3, 4, 11, undefined].map(rankLabel), ['🥇', '🥈', '🥉', '4', '11', '—'])
 })

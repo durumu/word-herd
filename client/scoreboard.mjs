@@ -20,13 +20,18 @@ export function rankedScores(standings, players) {
   return scores
 }
 
+const medals = ['🥇', '🥈', '🥉']
+export function rankLabel(rank) {
+  return medals[rank - 1] ?? String(rank ?? '—')
+}
+
 export function showScores(dialog, room) {
   const body = dialog.querySelector('tbody')
   const rows = rankedScores(room.standings, room.players).map((entry) => {
     const row = document.createElement('tr')
     if (entry.id === room.players[0].id) row.setAttribute('aria-current', 'true')
     for (const value of [
-      entry.rank ?? '—',
+      rankLabel(entry.rank),
       entry.name,
       entry.played,
       entry.wins,
