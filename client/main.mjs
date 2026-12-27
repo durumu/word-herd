@@ -414,6 +414,11 @@ if (invited) {
     connect(true)
   }
 }
+// Safari can ignore viewport scale limits. Cancel its pinch gesture without
+// cancelling individual taps, so double letters still register on the keyboard.
+if (navigator.maxTouchPoints > 0) {
+  document.addEventListener('gesturestart', (event) => event.preventDefault(), { passive: false })
+}
 document.addEventListener('keydown', (e) => {
   if (
     game.hidden ||

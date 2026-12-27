@@ -73,10 +73,14 @@ select {
   color: inherit;
   min-width: 0;
 }
+/* Allow scrolling on short screens and inside dialogs, without zoom gestures. */
+.word-herd,
+.word-herd :is(body, main, dialog, button, input, select) {
+  touch-action: pan-x pan-y;
+}
 button,
 select {
   cursor: pointer;
-  touch-action: manipulation;
   font-weight: 650;
   border-radius: 12px;
   padding: 13px 16px;

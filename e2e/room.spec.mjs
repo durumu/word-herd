@@ -7,6 +7,37 @@ async function guess(page, word) {
   await button(page, 'Enter').tap()
 }
 
+async function pinchBoard(page) {
+  const session = await page.context().newCDPSession(page)
+  const touch = (type, spread) =>
+    session.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: spread
+        ? [
+            { x: 195 - spread, y: 260, id: 1 },
+            { x: 195 + spread, y: 260, id: 2 },
+          ]
+        : [],
+    })
+  try {
+    await touch('touchStart', 25)
+    for (const spread of [40, 65, 90, 120, 150]) await touch('touchMove', spread)
+    await touch('touchEnd')
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    )
+    expect(await page.evaluate(() => visualViewport.scale)).toBeCloseTo(1)
+    const cancelled = await page
+      .locator('#game')
+      .evaluate(
+        (el) => !el.dispatchEvent(new Event('gesturestart', { bubbles: true, cancelable: true }))
+      )
+    expect(cancelled).toBe(true)
+  } finally {
+    await session.detach()
+  }
+}
+
 test('two mobile players join, reconnect, finish, and start a rematch', async ({
   page,
   browser,
@@ -30,6 +61,7 @@ test('two mobile players join, reconnect, finish, and start a rematch', async ({
     await expect(page).toHaveURL(/\/wordherd\/j\/[a-z]{4}$/)
     const invite = page.url()
     const code = invite.slice(-4)
+    await pinchBoard(page)
     await button(page, 'Settings').tap()
     await expect(page.locator('#seconds')).toHaveValue('60')
     await button(page, 'Done').tap()
@@ -42,7 +74,11 @@ test('two mobile players join, reconnect, finish, and start a rematch', async ({
     await expect(page.locator('#summary')).toContainText('Gold')
     await guess(page, 'AAHED')
     await expect(page.locator('#live')).toContainText('Waiting for Gold')
-    await guest.keyboard.type('AA')
+    const a = button(guest, 'A')
+    await a.tap()
+    await a.tap()
+    await expect(guest.locator('#live')).toContainText('Current guess A A')
+    expect(await guest.evaluate(() => visualViewport.scale)).toBeCloseTo(1)
     await button(guest, 'React').tap()
     const choices = guest.locator('#choices button')
     await expect(choices).toHaveText(['👏', '😂', '😮', '🐑', '🧠', '💀', '🔥', '🫣'])
