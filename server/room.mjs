@@ -16,7 +16,7 @@ export const emptyRoom = (room, now) => ({
   expires: now + 120000,
 })
 const solved = (s, p) => p.words.includes(s.answer)
-export const inGodMode = (s, p) => solved(s, p) || p.pending === s.answer
+const inGodMode = (s, p) => solved(s, p) || p.pending === s.answer
 // A seat exists until it leaves, is removed, or its reconnect window expires.
 // Turn state is derived from the accepted guesses, independent of connectivity.
 export const isAway = (p) => p.connection.state === 'away'

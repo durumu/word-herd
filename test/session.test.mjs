@@ -453,7 +453,7 @@ test('an empty scored room survives a manual leave and wake for thirty minutes',
   await f.alarm(3600100)
   assert.equal(f.state, null)
 })
-test('only opted-in solvers can send and see short-lived reactions without storage calls', async () => {
+test('players can react before and after solving without exposing guesses or adding storage calls', async () => {
   const f = await fixture(0)
   delete f.state.answer
   const a = await f.open(1, 10, { reactions: true }),
@@ -466,16 +466,22 @@ test('only opted-in solvers can send and see short-lived reactions without stora
   await f.guess(legacy, 'EVICT', 30)
   const { writes, alarms } = f.db
   const msg = { type: 'reaction', emoji: '👏', game: 1, id: c.auth.id }
-  await f.send(c, msg, 100)
+  await f.send(legacy, msg, 100)
   await f.send(a, { ...msg, game: 0 }, 105)
   await f.send(a, { ...msg, emoji: 'other' }, 110)
   assert(!b.data.type)
   await f.send(a, msg, 120)
   assert.deepEqual(b.data, { ...msg, id: a.auth.id })
-  assert(!c.data.type)
+  assert.deepEqual(c.data, { ...msg, id: a.auth.id })
   assert(!legacy.data.type)
   await f.send(a, { ...msg, emoji: '🐑' }, 121)
   assert.equal(b.data.emoji, '👏')
+  for (const [i, emoji] of ['🧠', '💀', '🔥', '🫣'].entries()) {
+    await f.send(c, { ...msg, emoji, id: a.auth.id, word: 'CRANE' }, 200 + i * 1500)
+    assert.deepEqual(a.data, { ...msg, emoji, id: c.auth.id })
+    assert.deepEqual(b.data, a.data)
+    assert(!legacy.data.type)
+  }
   assert.equal(f.db.writes, writes)
   assert.equal(f.db.alarms, alarms)
 })

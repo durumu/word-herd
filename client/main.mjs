@@ -127,7 +127,7 @@ for (const [emoji, description] of reactions) {
   b.setAttribute('aria-label', description)
   b.onclick = () => {
     picker.close()
-    if (data?.players[0].solved) send({ type: 'reaction', game: data.game, emoji })
+    if (data) send({ type: 'reaction', game: data.game, emoji })
   }
   $('choices').append(b)
 }
@@ -272,8 +272,8 @@ try {
 } catch {}
 function receive(msg, first) {
   if (msg.type === 'reaction') {
-    if (msg.game !== data?.game || !data.players[0].solved) return
-    const sender = data.players.find((p) => p.id === msg.id && p.solved)
+    if (!data || msg.game !== data.game) return
+    const sender = data.players.find((p) => p.id === msg.id)
     if (sender) {
       effects.show(sender, { emoji: msg.emoji })
       paint()

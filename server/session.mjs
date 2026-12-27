@@ -7,7 +7,6 @@ import {
   disconnectSeats,
   emptyRoom,
   isAway,
-  inGodMode,
   seatGrace,
   join,
   upgradeRoom,
@@ -210,7 +209,6 @@ export class RoomSession {
     if (
       !me ||
       isAway(me) ||
-      !inGodMode(s, me) ||
       m.game !== s.game ||
       !reactions.some(([emoji]) => emoji === m.emoji) ||
       now - (this.lastReaction.get(me) ?? -Infinity) < 1500
@@ -221,7 +219,7 @@ export class RoomSession {
     for (const ws of this.ctx.getWebSockets()) {
       const auth = ws.deserializeAttachment()
       const other = auth?.reactions && seatFor(s, auth)
-      if (other && ws.readyState === 1 && inGodMode(s, other)) {
+      if (other && ws.readyState === 1 && !isAway(other)) {
         try {
           ws.send(event)
         } catch {

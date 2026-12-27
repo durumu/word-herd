@@ -296,7 +296,7 @@ export function render(w, h, state, now = Date.now()) {
       ? state.notice
       : status
   const timed = !end && remaining !== null
-  const react = me.solved && n > 0 && !state.reconnecting
+  const react = n > 0 && !state.reconnecting
   const right = end ? 100 : me.pending || me.solved ? 0 : 78
   const actionX = w - right - (react ? 46 : 0)
   if (react) hit('react', 'React', actionX, kb - bar, 44, bar - keyGap / 2)

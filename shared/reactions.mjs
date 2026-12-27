@@ -3,4 +3,8 @@ export const reactions = [
   ['😂', 'Laugh'],
   ['😮', 'Surprise'],
   ['🐑', 'Sheep'],
+  ['🧠', 'Genius guess'],
+  ['💀', 'Absolutely brutal'],
+  ['🔥', 'On fire'],
+  ['🫣', 'Can’t watch'],
 ]
