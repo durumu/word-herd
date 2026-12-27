@@ -21,7 +21,4 @@ export function finishGame(room) {
       if (guesses === best) entry.wins++
     }
   }
-  room.standings.sort(
-    (a, b) => b.wins - a.wins || b.solved - a.solved || a.name.localeCompare(b.name)
-  )
 }

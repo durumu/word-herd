@@ -222,7 +222,7 @@ function playerView(s, p, me, canSeeWords) {
   }
 }
 
-export function view(s, me, now) {
+export function view(s, me, now, joining = false) {
   const canSeeWords = s.stage === 'over' || solved(s, me) || me.pending === s.answer
   return {
     room: s.room,
@@ -233,7 +233,7 @@ export function view(s, me, now) {
     seconds: s.seconds,
     previous: s.previous,
     answer: s.stage === 'over' ? s.answer : undefined,
-    standings: s.stage === 'over' ? s.standings : undefined,
+    standings: joining || s.stage === 'over' ? s.standings : undefined,
     host: host(s)?.id,
     clock: s.clock,
     deadline: s.clock.kind === 'last' ? s.clock.deadline : null,

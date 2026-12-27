@@ -113,17 +113,11 @@ export function render(w, h, state, now = Date.now()) {
       rect(1, 5, 11, 11, 2.5, 'none', dim, 1.5)
   )
   hit('copy', 'Copy invitation link for ' + state.room, roomX - 40, 0, Math.min(84, w * 0.24), head)
-  const lx = w - 12,
-    buttonW = Math.min(w * 0.28, 101)
-  svg += rect(lx - buttonW, cy - 16, buttonW, 32, 10, '#252a32')
-  const icon =
-    path('M0 3H16M0 12H16', 'none', white) +
-    rect(3, 0, 4, 6, 2, white) +
-    rect(10, 9, 4, 6, 2, white)
-  svg +=
-    group(lx - buttonW + 11, cy - 7.5, 1, icon) +
-    label(lx - buttonW * 0.37, cy, 'Settings', Math.min(14, w * 0.04), white, 600)
-  hit('settings', 'Settings', lx - buttonW - 4, 0, buttonW + 12, head)
+  // Native buttons hold the two Lucide icons. Keep their full tap areas
+  // separate from the adjacent invite link even on a 320px screen.
+  const iconSize = 44
+  hit('scores', 'Scoreboard', w - 8 - 2 * iconSize, 0, iconSize, head)
+  hit('settings', 'Settings', w - 8 - iconSize, 0, iconSize, head)
   svg += rect(12, head - 1, w - 24, 1, 0, line)
 
   function board(index, x, y, bw, bh, nameH) {
@@ -331,7 +325,6 @@ export function render(w, h, state, now = Date.now()) {
       bar - keyGap / 2
     )
   }
-  if (end) return { svg, controls, stats, descriptions, message, remaining, waiting, scoresTop: kb }
   const known = {}
   players[0].words.forEach((word, r) =>
     [...players[0].rows[r]].forEach((tag, i) => {

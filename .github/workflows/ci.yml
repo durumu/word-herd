@@ -31,8 +31,8 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm run build:words && git diff --exit-code -- server/words.mjs
-      - name: Mobile browser check on first push or manual run
-        if: github.event.created || github.event_name == 'workflow_dispatch'
+      - name: Mobile browser check
+        if: github.event.created || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[browser]')
         run: |
           npx playwright install --with-deps chromium --only-shell
           npm run test:browser

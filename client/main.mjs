@@ -1,3 +1,5 @@
+import { createElement, Trophy, Settings } from 'lucide'
+import { showScores } from './scoreboard.mjs'
 import confetti from 'canvas-confetti'
 import { render, activeDeadline, awayLabel, watchable } from './board.mjs'
 import { RoomConnection } from './connection.mjs'
@@ -6,7 +8,9 @@ import { timerOptions } from '../shared/turn.mjs'
 
 const $ = (id) => document.getElementById(id),
   game = $('game'),
-  dialog = document.querySelector('dialog')
+  dialog = $('settings'),
+  scores = $('scores')
+const icons = { scores: Trophy, settings: Settings }
 const read = (k) => {
   try {
     return localStorage.getItem('herd-' + k)
@@ -52,6 +56,7 @@ function fail(message) {
   watching = null
   notice = ''
   if (dialog.open) dialog.close()
+  if (scores.open) scores.close()
   show('home')
   data = null
   $('error').textContent = message
@@ -89,6 +94,7 @@ for (const key of ['hard', 'colorBlind', 'prefill']) {
 }
 $('seconds').onchange = () => send({ type: 'timer', seconds: Number($('seconds').value) })
 $('close').onclick = () => dialog.close()
+$('close-scores').onclick = () => scores.close()
 $('leave').onclick = () => {
   if (online()) send({ type: 'leave' })
   connection?.stop()
@@ -110,24 +116,6 @@ function kick(id) {
 }
 const canType = () => online() && input.editable
 const inputKey = (action) => action.length === 1 || ['Enter', 'Backspace', 'Reset'].includes(action)
-function paintStandings(top) {
-  const scores = $('scores')
-  scores.hidden = top === undefined || !data.standings
-  if (scores.hidden) return
-  scores.style.top = top + 'px'
-  const body = scores.querySelector('tbody')
-  const rows = data.standings.map((entry) => {
-    const row = document.createElement('tr')
-    if (entry.id === data.players[0].id) row.setAttribute('aria-current', 'true')
-    const average = entry.solved ? (entry.guesses / entry.solved).toFixed(1) : '—'
-    for (const value of [entry.name, entry.wins, entry.solved + '/' + entry.played, average]) {
-      row.insertCell().textContent = value
-    }
-    return row
-  })
-  body.replaceChildren(...rows)
-}
-
 function paint() {
   if (!data) return
   const w = game.clientWidth,
@@ -137,12 +125,16 @@ function paint() {
   const svg = game.querySelector('svg')
   svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h)
   svg.innerHTML = art.svg
-  paintStandings(art.scoresTop)
   const active = new Set()
   for (const { action, name, x, y, width, height } of art.controls) {
     active.add(action)
     if (!buttons.has(action)) {
       const b = document.createElement('button')
+      if (icons[action]) {
+        b.className = 'icon-button'
+        b.title = name
+        b.append(createElement(icons[action], { 'aria-hidden': 'true' }))
+      }
       b.onclick = () => press(action)
       $('controls').append(b)
       buttons.set(action, b)
@@ -181,6 +173,7 @@ function press(key) {
   if (!data) return
   if (key === 'copy') return copy()
   if (key === 'settings') return openSettings()
+  if (key === 'scores') return showScores(scores, data)
   if (key === 'next') return send({ type: 'start', game: data.game })
   if (key.startsWith('watch-')) {
     const id = key.slice(6)
@@ -233,14 +226,17 @@ function receive(msg, first) {
   input.observe(msg)
   if (fresh) {
     confetti.reset()
-    $('scores').scrollTop = 0
+    if (scores.open) scores.close()
   }
   if (first || fresh || data.players[0].words.length !== me.words.length || me.pending) notice = ''
   const retry = first && input.request()
   if (retry) connection.send(retry)
   const timedOut = !fresh && me.auto !== data.players[0].auto && me.auto === me.words.length - 1
   const won = !fresh && me.solved && !data.players[0].solved
+  // The Worker sends totals at join and game completion, not on each guess.
+  msg.standings ??= data?.standings ?? []
   data = msg
+  if (scores.open) showScores(scores, data)
   offset = msg.serverNow - Date.now()
   if (timedOut && me.words.length > 0 && msg.stage === 'playing') {
     notice = 'Timed out · ' + me.words.at(-1)
@@ -330,7 +326,7 @@ if (invited) {
   }
 }
 document.addEventListener('keydown', (e) => {
-  if (game.hidden || dialog.open || e.ctrlKey || e.metaKey || e.altKey) return
+  if (game.hidden || dialog.open || scores.open || e.ctrlKey || e.metaKey || e.altKey) return
   if (e.key === 'Enter' && e.target.matches('button:focus-visible')) return
   if (['Enter', 'Backspace'].includes(e.key) || /^[a-z]$/i.test(e.key)) {
     e.preventDefault()

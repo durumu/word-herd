@@ -1,0 +1,22 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { rankedScores } from '../client/scoreboard.mjs'
+
+test('rank by average including seven per miss, regardless of wins, then list unranked seats', () => {
+  const a = { id: 'a', name: 'Blue', played: 3, solved: 2, guesses: 5, wins: 2 }
+  const b = { id: 'b', name: 'Gold', played: 1, solved: 1, guesses: 3, wins: 0 }
+  const c = { id: 'c', name: 'Pink', played: 2, solved: 2, guesses: 8, wins: 0 }
+  const d = { id: 'd', name: 'Mint', played: 2, solved: 0, guesses: 0, wins: 0 }
+  const e = { id: 'e', name: 'Orange' }
+  const rows = rankedScores([a, b, c, d], [a, b, c, d, e])
+  assert.deepEqual(
+    rows.map((r) => [r.id, r.rank, r.average]),
+    [
+      ['b', 1, 3],
+      ['a', 2, 4],
+      ['c', 2, 4],
+      ['d', 4, 7],
+      ['e', undefined, undefined],
+    ]
+  )
+})

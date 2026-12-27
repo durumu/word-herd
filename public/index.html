@@ -59,23 +59,29 @@
       <svg aria-hidden="true"></svg>
       <div class="sr" id="summary"></div>
       <div id="controls"></div>
-      <section id="scores" aria-label="Room scoreboard" hidden>
-        <table>
-          <thead>
-            <tr>
-              <th>Room scores</th>
-              <th>Wins</th>
-              <th>Solved</th>
-              <th title="Average guesses per solve">Avg.</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
-      </section>
       <div class="sr" id="live" role="status"></div>
       <div class="sr" id="timer" role="timer"></div>
     </main>
-    <dialog aria-label="Settings">
+    <dialog id="scores" aria-labelledby="score-title">
+      <div class="bar">
+        <strong id="score-title">Scoreboard</strong>
+        <button class="plain" id="close-scores">Done</button>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th aria-label="Rank">#</th>
+            <th>Player</th>
+            <th>Games</th>
+            <th>Wins</th>
+            <th aria-sort="ascending">Avg.</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+      <small>Lowest average wins. A miss counts as 7 turns.</small>
+    </dialog>
+    <dialog id="settings" aria-label="Settings">
       <div class="bar">
         <strong>Settings</strong>
         <button class="plain" id="close">Done</button>

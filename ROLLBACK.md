@@ -39,7 +39,7 @@ After switching versions, refresh the room link. Use two separate browser profil
 
 ## GitHub Actions
 
-The first push and manual workflow runs test the game in Chromium without deploying. Later code pushes to `main` run the quick checks and deploy only after they pass. Documentation-only and model-only pushes are ignored. Run the TLA+ checks locally when changing game or recovery semantics.
+The first push and manual workflow runs test the game in Chromium without deploying. Include `[browser]` in the head commit message to also run the mobile test before a deploy. Later code pushes to `main` run the quick checks and deploy only after they pass. Documentation-only and model-only pushes are ignored. Run the TLA+ checks locally when changing game or recovery semantics.
 
 Set repository secrets `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` under **Settings → Secrets and variables → Actions**. Use a dedicated Workers deployment token scoped to the target account and zone. Removing the token disables automatic deployment. Keep these secrets out of the repository.
 

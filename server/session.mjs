@@ -112,7 +112,7 @@ export class RoomSession {
     this.alarmAt = next
     return this.ctx.storage.setAlarm(next)
   }
-  async publish(now, buffer = false) {
+  async publish(now, { buffer = false, joining } = {}) {
     const s = this.room,
       sockets = this.ctx.getWebSockets()
     if (s.expires <= now) {
@@ -151,7 +151,7 @@ export class RoomSession {
     if (!copies || failed) jobs.push(this.ctx.storage.put('room', checkpoint(s, this.alarmAt)))
     for (const [ws, me] of recipients) {
       try {
-        ws.send(JSON.stringify(view(s, me, now)))
+        ws.send(JSON.stringify(view(s, me, now, ws === joining)))
       } catch {
         /* close handler owns disconnect */
       }
@@ -228,7 +228,7 @@ export class RoomSession {
       if (!due) return
     }
     if (!s.players.length) s.expires = now
-    await this.publish(now, buffer)
+    await this.publish(now, { buffer, joining: auth ? undefined : ws })
   }
   async close(ws, now) {
     const auth = ws.deserializeAttachment()
@@ -252,7 +252,7 @@ export class RoomSession {
     // the results are already durable. The last departing socket saves again.
     const finished = this.room.stage === 'over'
     disconnect(this.room, p, now)
-    await this.publish(now, finished)
+    await this.publish(now, { buffer: finished })
   }
   async alarm(now) {
     const s = this.room

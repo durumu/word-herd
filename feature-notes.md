@@ -30,4 +30,4 @@ A confirmed solver can inspect other boards, including pending words, while only
 
 ## Room scores
 
-A correct guess immediately turns green for the solver and unlocks board inspection. Other players see only that a guess was submitted until the group reveal. When play ends, the fewest guesses wins. Tied solvers each earn a win. If nobody solves, no win is awarded. The average uses solved games only. Scores belong to a seat, survive reconnects and rematches, and expire with the room. Leaving and rejoining as a new seat starts a new score.
+A correct guess immediately turns green for the solver and unlocks board inspection. Other players see only that a guess was submitted until the group reveal. When play ends, the fewest guesses wins. Tied solvers each earn a win. If nobody solves, no win is awarded. The trophy opens the room scoreboard. Rank is by ascending average turns, with a miss worth seven turns. Equal averages share a rank. Scores belong to a seat, survive reconnects and rematches, and expire with the room. Leaving and rejoining as a new seat starts a new score.

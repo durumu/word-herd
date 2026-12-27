@@ -334,14 +334,23 @@ dialog input:checked::before {
   }
 }
 
+#controls .icon-button {
+  display: grid;
+  place-items: center;
+}
+#controls .icon-button svg {
+  width: 36px;
+  height: 34px;
+  padding: 6px;
+  background: #252a32;
+  border-radius: 10px;
+}
 #scores {
-  position: absolute;
-  inset: auto 12px 8px;
-  overflow-y: auto;
+  padding: 14px 16px 18px;
   overscroll-behavior: contain;
-  border-top: 1px solid #383e49;
 }
 #scores table {
+  margin: 6px 0 14px;
   width: 100%;
   border-spacing: 0;
   font-size: clamp(13px, 3.7vw, 16px);
@@ -350,21 +359,18 @@ dialog input:checked::before {
 #scores th,
 #scores td {
   text-align: right;
-  padding: 6px 4px;
-  border-bottom: 1px solid #252a32;
+  padding: 9px 4px;
+  border-bottom: 1px solid #383e49;
 }
 #scores th {
   position: sticky;
-  top: 0;
-  background: var(--ink);
+  top: -14px;
+  background: #1a1e25;
   color: var(--muted);
 }
-#scores tr > :first-child {
-  max-width: 37vw;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+#scores tr > :nth-child(2) {
   text-align: left;
+  overflow-wrap: anywhere;
 }
 #scores [aria-current] {
   color: var(--accent);

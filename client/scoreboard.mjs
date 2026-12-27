@@ -1,0 +1,41 @@
+// Historical entries store successful guesses only. Derive the penalty so old
+// rooms and new rooms use exactly the same scoring rule.
+export function rankedScores(standings, players) {
+  const scores = standings.map(({ id, name, wins, played, solved, guesses }) => ({
+    id,
+    name,
+    wins,
+    played,
+    average: (guesses + 7 * (played - solved)) / played,
+  }))
+  scores.sort((a, b) => a.average - b.average || a.name.localeCompare(b.name))
+  let rank
+  for (const [i, row] of scores.entries()) {
+    if (i === 0 || row.average !== scores[i - 1].average) rank = i + 1
+    row.rank = rank
+  }
+  for (const { id, name } of players) {
+    if (!scores.some((row) => row.id === id)) scores.push({ id, name, wins: 0, played: 0 })
+  }
+  return scores
+}
+
+export function showScores(dialog, room) {
+  const body = dialog.querySelector('tbody')
+  const rows = rankedScores(room.standings, room.players).map((entry) => {
+    const row = document.createElement('tr')
+    if (entry.id === room.players[0].id) row.setAttribute('aria-current', 'true')
+    for (const value of [
+      entry.rank ?? '—',
+      entry.name,
+      entry.played,
+      entry.wins,
+      entry.average?.toFixed(2) ?? '—',
+    ]) {
+      row.insertCell().textContent = value
+    }
+    return row
+  })
+  body.replaceChildren(...rows)
+  if (!dialog.open) dialog.showModal()
+}
