@@ -44,8 +44,10 @@ test('board inspection follows the right player, protects unsolved views and res
     assert.match(screen(me, lily.id).descriptions[0], /submitted APPLE/)
     assert.equal(screen(me).descriptions[0].startsWith('Player 0, you'), true)
     disconnect(s, lily, 2)
-    assert.match(screen(me, lily.id).descriptions[0], /Player 0, you/)
-    assert(screen(me, lily.id).controls.some((c) => c.action === 'kick-' + lily.id))
+    assert.match(screen(me, lily.id).descriptions[0], /submitted APPLE/)
+    const afterDelay = render(390, 664, { ...view(s, me, 2), watching: lily.id }, 15002)
+    assert.match(afterDelay.descriptions[0], /Player 0, you/)
+    assert(afterDelay.controls.some((c) => c.action === 'kick-' + lily.id))
   }
 })
 

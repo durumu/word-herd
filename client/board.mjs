@@ -10,9 +10,12 @@ function fit(name, max, suffix = '') {
   const text = chars.length > limit ? chars.slice(0, limit - 1).join('') + '…' : name
   return text + suffix
 }
+// Brief connection drops leave the board visible and inspectable.
+const awayDelayMs = 15_000
 export function awayLabel(p, now) {
-  const seconds = Math.max(0, Math.floor((now - p.offlineSince) / 1000))
-  if (!Number.isFinite(seconds)) return 'Away'
+  if (!p.offline || !Number.isFinite(p.offlineSince) || now - p.offlineSince < awayDelayMs)
+    return ''
+  const seconds = Math.floor((now - p.offlineSince) / 1000)
   return 'Away ' + (seconds < 60 ? seconds + 's' : Math.floor(seconds / 60) + 'm')
 }
 export function activeDeadline(s, now) {
@@ -65,8 +68,8 @@ const clock = (x, y, r, c) =>
     r / 8,
     rect(-8, -8, 16, 16, 8, 'none', c, 1.8) + path('M0 -4.4 V0 L3.4 2', 'none', c, 1.8)
   )
-export function watchable(state, player) {
-  return state.stage === 'over' || (state.players[0].solved && !player.offline)
+export function watchable(state, player, now) {
+  return state.stage === 'over' || (state.players[0].solved && !awayLabel(player, now))
 }
 export function render(w, h, state, now = Date.now()) {
   const { colorBlind } = state,
@@ -77,7 +80,7 @@ export function render(w, h, state, now = Date.now()) {
   const medals = new Map(
     rankedScores(state.standings ?? [], []).map(({ id, rank }) => [id, medalSuffix(rank)])
   )
-  const selected = players.findIndex((p) => p.id === state.watching && watchable(state, p))
+  const selected = players.findIndex((p) => p.id === state.watching && watchable(state, p, now))
   if (selected > 0) [players[0], players[selected]] = [players[selected], me]
   const { message: status, last, remaining, waiting } = clockState(state, now)
   const green = '#63dfa1',
@@ -219,12 +222,12 @@ export function render(w, h, state, now = Date.now()) {
             800
           )
       }
-    if (!own && player.offline && !end) {
+    const away = awayLabel(player, now)
+    if (!own && away && !end) {
       const top = y + nameH,
         height = bh - nameH,
         cx = x + bw / 2
       const btnH = Math.min(30, height * 0.44, bw * 0.39)
-      const away = awayLabel(player, now)
       const awaySize = Math.min(22, (bw * 1.4) / away.length, height * 0.36)
       const gap = Math.min(10, height * 0.09)
       const start = top + (height - awaySize - gap - btnH) / 2
@@ -242,7 +245,7 @@ export function render(w, h, state, now = Date.now()) {
         bw,
         height
       )
-    } else if (watchable(state, player) && !(large && own)) {
+    } else if (watchable(state, player, now) && !(large && own)) {
       hit(
         'watch-' + player.id,
         large || own ? 'Return to my board' : 'View board for ' + player.name,

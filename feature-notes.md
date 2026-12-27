@@ -8,7 +8,7 @@ Use the greater of the fraction of opponents who have solved and the number of r
 
 ## Disconnections
 
-Hold disconnected seats for 30 minutes. Disconnected boards show the time away and a **Remove?** button anyone can use. Pause the last-player timer while that player is disconnected.
+Hold disconnected seats for 30 minutes. After 15 continuous seconds offline, disconnected boards show the time away and a **Remove?** button anyone can use. Pause the last-player timer while that player is disconnected.
 
 ## Word lists
 

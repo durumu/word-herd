@@ -121,7 +121,10 @@ function paint() {
   const w = game.clientWidth,
     h = game.clientHeight
   const draft = input.draft
-  const art = render(w, h, { ...data, ...prefs, draft, notice, noticeUntil, watching }, now())
+  const t = now()
+  if (watching && !data.players.some((p) => p.id === watching && watchable(data, p, t)))
+    watching = null
+  const art = render(w, h, { ...data, ...prefs, draft, notice, noticeUntil, watching }, t)
   const svg = game.querySelector('svg')
   svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h)
   svg.innerHTML = art.svg
@@ -221,7 +224,7 @@ function receive(msg, first) {
   }
   const me = msg.players[0],
     fresh = data?.game !== msg.game
-  if (fresh || !msg.players.some((p) => p.id === watching && watchable(msg, p))) watching = null
+  if (fresh) watching = null
   rememberReceipt(receiptFor(msg, receipt, input.request()))
   input.observe(msg)
   if (fresh) {
@@ -341,8 +344,8 @@ setInterval(() => {
   const away =
     data.stage === 'playing'
       ? data.players
-          .filter((p) => p.offline)
           .map((p) => awayLabel(p, t))
+          .filter(Boolean)
           .join()
       : ''
   const next =

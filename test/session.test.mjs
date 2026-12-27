@@ -328,7 +328,7 @@ test('Away shows elapsed seconds and then whole minutes without ticking the Work
   await f.close(b, 1000)
   const writes = f.db.writes
   for (const [at, value] of [
-    [1000, '0s'],
+    [16000, '15s'],
     [60999, '59s'],
     [61000, '1m'],
     [121000, '2m'],
@@ -337,6 +337,18 @@ test('Away shows elapsed seconds and then whole minutes without ticking the Work
     assert(render(390, 664, a.data, at).svg.includes('>Away ' + value + '<'))
   }
   assert.equal(writes, f.db.writes)
+})
+
+test('a brief reconnect cancels the Away overlay and a new disconnect restarts its delay', async () => {
+  const f = await fixture(2)
+  const [a, b] = f.sockets
+  await f.close(b, 1000)
+  const back = await f.open(2, 15999, { resume: true })
+  const away = (t) => render(390, 664, a.data, t).controls.some((c) => c.action.startsWith('kick-'))
+  assert(!away(16000))
+  await f.close(back, 17000)
+  assert(!away(31999))
+  assert(away(32000))
 })
 
 test('wake marks all disconnected seats away before resolving an overdue group timer', async () => {

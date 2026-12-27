@@ -12,6 +12,7 @@ test('two mobile players join, reconnect, finish, and start a rematch', async ({
   browser,
   baseURL,
 }) => {
+  test.setTimeout(45000)
   const errors = []
   const guest = await browser.newPage({
     baseURL,
@@ -42,9 +43,9 @@ test('two mobile players join, reconnect, finish, and start a rematch', async ({
     await guess(page, 'AAHED')
     await expect(page.locator('#live')).toContainText('Waiting for Gold')
     await guest.goto('about:blank')
-    await expect(
-      page.getByRole('button', { name: /Remove disconnected player Gold.*Away/ })
-    ).toBeVisible()
+    const remove = page.getByRole('button', { name: /Remove disconnected player Gold.*Away/ })
+    await expect(remove).toHaveCount(0)
+    await expect(remove).toBeVisible({ timeout: 20000 })
     await guest.goto(invite)
     await expect(guest.locator('#game')).toBeVisible()
     await guess(guest, 'AALII')
