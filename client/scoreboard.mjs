@@ -1,3 +1,6 @@
+// Names order tied players for display only.
+const compareRank = (a, b) => a.average - b.average || b.wins - a.wins
+
 // Historical entries store successful guesses only. Derive the penalty so old
 // rooms and new rooms use exactly the same scoring rule.
 export function rankedScores(standings, players) {
@@ -8,10 +11,10 @@ export function rankedScores(standings, players) {
     played,
     average: (guesses + 7 * (played - solved)) / played,
   }))
-  scores.sort((a, b) => a.average - b.average || a.name.localeCompare(b.name))
+  scores.sort((a, b) => compareRank(a, b) || a.name.localeCompare(b.name))
   let rank
   for (const [i, row] of scores.entries()) {
-    if (i === 0 || row.average !== scores[i - 1].average) rank = i + 1
+    if (i === 0 || compareRank(row, scores[i - 1]) !== 0) rank = i + 1
     row.rank = rank
   }
   for (const { id, name } of players) {

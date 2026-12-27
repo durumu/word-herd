@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { rankedScores, medalSuffix } from '../client/scoreboard.mjs'
 
-test('rank by average including seven per miss, regardless of wins, then list unranked seats', () => {
+test('rank by average including seven per miss, then wins, then list unranked seats', () => {
   const a = { id: 'a', name: 'Blue', played: 3, solved: 2, guesses: 5, wins: 2 }
   const b = { id: 'b', name: 'Gold', played: 1, solved: 1, guesses: 3, wins: 0 }
   const c = { id: 'c', name: 'Pink', played: 2, solved: 2, guesses: 8, wins: 0 }
@@ -14,9 +14,29 @@ test('rank by average including seven per miss, regardless of wins, then list un
     [
       ['b', 1, 3],
       ['a', 2, 4],
-      ['c', 2, 4],
+      ['c', 3, 4],
       ['d', 4, 7],
       ['e', undefined, undefined],
+    ]
+  )
+})
+
+test('more wins break equal averages and identical records share a medal', () => {
+  const totals = { played: 4, solved: 4, guesses: 16 }
+  const rows = rankedScores(
+    [
+      { ...totals, id: 'a', name: 'Ash', wins: 1 },
+      { ...totals, id: 'z', name: 'Zoe', wins: 2 },
+      { ...totals, id: 'b', name: 'Bea', wins: 2 },
+    ],
+    []
+  )
+  assert.deepEqual(
+    rows.map((row) => [row.id, row.rank, medalSuffix(row.rank).trim()]),
+    [
+      ['b', 1, '🥇'],
+      ['z', 1, '🥇'],
+      ['a', 3, '🥉'],
     ]
   )
 })
