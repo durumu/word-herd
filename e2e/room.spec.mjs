@@ -136,7 +136,7 @@ test('a confirmed solve celebrates once, reactions follow the sender and reconne
     pending: '',
   }))
   let socket
-  const snapshot = () =>
+  const snapshot = (extra = {}) =>
     socket.send(
       JSON.stringify({
         players,
@@ -146,6 +146,7 @@ test('a confirmed solve celebrates once, reactions follow the sender and reconne
         room: 'HERD',
         seconds: 60,
         stage: 'playing',
+        ...extra,
       })
     )
   await page.addInitScript(() => {
@@ -192,5 +193,14 @@ test('a confirmed solve celebrates once, reactions follow the sender and reconne
   expect(socket !== first).toBe(true)
   snapshot()
   await expect(page.locator('#live')).toContainText('GOD MODE')
+  Object.assign(players[1], { solved: true, words: ['CRANE'], rows: ['ggggg'] })
+  const result = { stage: 'over', round: 1, answer: 'CRANE', photoFinish: { count: 2, guesses: 1 } }
+  snapshot(result)
+  await expect(page.locator('.got-it')).toHaveText(['TIED!', 'TIED!'])
+  await expect(page.locator('#game')).not.toContainText('Photo finish')
+  await expect(page.locator('.got-it')).toHaveCount(0)
+  snapshot(result)
+  await button(page, 'Scoreboard').tap()
+  await expect(page.locator('.got-it')).toHaveCount(0)
   expect(await page.evaluate(() => window.buzzes)).toBe(1)
 })

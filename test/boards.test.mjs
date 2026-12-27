@@ -85,8 +85,8 @@ test('earned medals stay with their players on crowded phone boards and during i
   assert.doesNotMatch(render(390, 664, { ...state, standings: [] }).svg, /[🥇🥈🥉]/u)
 })
 
-test('rename, inspect and reaction targets stay separate through a photo finish', async () => {
-  const { newlySolved } = await import('../client/effects.mjs')
+test('rename, inspect and reaction targets stay separate through a tie', async () => {
+  const { newlySolved, tiedWinners } = await import('../client/effects.mjs')
   const s = emptyRoom('HILL', 0)
   for (let i = 0; i < 11; i++) join(s, crypto.randomUUID(), 'Player ' + i, 0)
   s.answer = 'EVICT'
@@ -95,6 +95,15 @@ test('rename, inspect and reaction targets stay separate through a photo finish'
   for (const p of s.players) act(s, p, { type: 'guess', game: s.game, round: 0, word: 'EVICT' }, 1)
   const after = view(s, me, 1)
   assert.equal(newlySolved(before, after).length, 11)
+  assert.equal(tiedWinners(before, after).length, 11)
+  assert.deepEqual(tiedWinners(after, after), [])
+  assert.deepEqual(tiedWinners(null, after), [])
+  const players = [
+    ...after.players.slice(0, 2),
+    { solved: true, rows: ['nnnnn', 'ggggg'] },
+    { solved: false, rows: ['nnnnn'] },
+  ]
+  assert.deepEqual(tiedWinners(before, { ...after, players }), players.slice(0, 2))
   assert.deepEqual(newlySolved(after, after), [])
   assert.deepEqual(newlySolved(null, after), [])
   for (const [w, h] of [
@@ -103,7 +112,7 @@ test('rename, inspect and reaction targets stay separate through a photo finish'
     [430, 932],
   ]) {
     const art = render(w, h, { ...after, watching: b.id })
-    assert.match(art.subline, /Photo finish/)
+    assert.doesNotMatch(art.svg, /Photo finish/i)
     for (const action of ['react', 'rename', 'next']) {
       const a = art.controls.find((c) => c.action === action)
       assert(a.width >= 24 && a.height >= 24)

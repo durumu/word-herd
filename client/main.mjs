@@ -1,5 +1,5 @@
 import { createElement, Trophy, Settings, SmilePlus } from 'lucide'
-import { BoardEffects, newlySolved } from './effects.mjs'
+import { BoardEffects, newlySolved, tiedWinners } from './effects.mjs'
 import { reactions } from '../shared/reactions.mjs'
 import { showScores } from './scoreboard.mjs'
 import confetti from 'canvas-confetti'
@@ -275,7 +275,7 @@ function receive(msg, first) {
     if (msg.game !== data?.game || !data.players[0].solved) return
     const sender = data.players.find((p) => p.id === msg.id && p.solved)
     if (sender) {
-      effects.show(sender, msg.emoji)
+      effects.show(sender, { emoji: msg.emoji })
       paint()
     }
     return
@@ -311,7 +311,9 @@ function receive(msg, first) {
     name = $('name').value = me.name
   }
   const solved = newlySolved(data, msg)
-  for (const player of solved) effects.show(player)
+  const tied = tiedWinners(data, msg)
+  for (const player of new Set([...solved, ...tied]))
+    effects.show(player, { tied: tied.includes(player) })
   const won = solved.includes(me)
   // The Worker sends totals at join, rename and game completion, not on each guess.
   msg.standings ??= data?.standings ?? []

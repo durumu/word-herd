@@ -317,21 +317,18 @@ export function render(w, h, state, now = Date.now()) {
       label(52, statusY, remaining + 's', remaining >= 100 ? 12 : 14, tint, 700)
   }
   const god = message === 'GOD MODE'
-  const finish = end && state.photoFinish && (god || message === status)
-  const subline = finish
-    ? 'Photo finish · ' + state.photoFinish.count + ' tied in ' + state.photoFinish.guesses
-    : god && waiting
-  if (god || subline) {
+  const subline = god && waiting
+  if (god) {
     const cx = (actionX + (timed ? 80 : 0)) / 2
     svg += label(
       cx,
       statusY - (subline ? 9 : 0),
       message,
       Math.min(subline ? 14 : 16, statusSize),
-      god ? green : white,
+      green,
       800,
       'middle',
-      god ? 1.3 : 0
+      1.3
     )
     if (subline)
       svg += label(
