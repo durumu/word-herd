@@ -66,6 +66,27 @@ function timeoutPenalty(word, answer, greens, known, seen, target) {
   )
 }
 
+// The first candidate wins a tie. Shuffle within each list, visiting possible
+// answers first so a perfect match can still return early.
+function* hintCandidates(pool, random) {
+  let groups = [answers, guesses]
+  if (pool !== dictionary) {
+    const possible = new Set(answers)
+    groups = [[], []]
+    for (const word of pool) groups[possible.has(word) ? 0 : 1].push(word)
+  }
+  for (const group of groups) {
+    const remaining = group.slice()
+    while (remaining.length) {
+      const i = Math.floor(random() * remaining.length)
+      const word = remaining[i]
+      remaining[i] = remaining[remaining.length - 1]
+      remaining.pop()
+      yield word
+    }
+  }
+}
+
 export function timeoutWord(words, answer, pool = dictionary, help = 0, random = Math.random) {
   const clues = words.map((w) => score(w, answer))
   const greens = Array.from({ length: 5 }, (_, i) => clues.some((row) => row[i] === 'g'))
@@ -84,15 +105,10 @@ export function timeoutWord(words, answer, pool = dictionary, help = 0, random =
       }
   }
 
-  // Sampling without replacement breaks ties randomly, even on fallback.
-  const candidates = Array.from(pool)
   let bestCost = Infinity,
     bestRank = Infinity,
     fallback
-  for (let end = candidates.length; end > 0;) {
-    const i = Math.floor(random() * end)
-    const word = candidates[i]
-    candidates[i] = candidates[--end]
+  for (const word of hintCandidates(pool, random)) {
     if (word === answer || words.includes(word)) continue
     // Replaying clues accounts for upper bounds on repeated letters too.
     let cost = 0

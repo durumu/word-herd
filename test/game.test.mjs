@@ -115,6 +115,18 @@ test('timeouts avoid the answer and prioritize consistent feedback', () => {
   assert.equal(word, 'EDICT')
   assert.notEqual(timeoutWord(['ELECT', 'EDICT'], 'EVICT'), 'EVICT')
 })
+test('timeout hints prefer possible answers only when clue and hint scores tie', () => {
+  const hint = (pool, roll = 0) => timeoutWord([], 'EVICT', pool, 0, () => roll)
+  // Each pair gives no hits and tests the same number of distinct letters.
+  assert.equal(hint(['ABAKA', 'FLUFF']), 'FLUFF')
+  assert.equal(hint(['AARGH', 'ALARM']), 'ALARM')
+  // An exact difficulty match outranks a more familiar but weaker match.
+  assert.equal(hint(['ALARM', 'ABAKA']), 'ABAKA')
+  assert.equal(hint(['EVICT', 'ABAKA']), 'ABAKA')
+  assert.equal(hint(['FLUFF', 'KAYAK']), 'FLUFF')
+  assert.equal(hint(['FLUFF', 'KAYAK'], 0.55), 'KAYAK')
+})
+
 test('reconnect, removal, timer configuration, room capacity, host transfer', () => {
   const s = create(6)
   assert.throws(() => act(s, s.players[2], { type: 'timer', seconds: 60 }, 1))
