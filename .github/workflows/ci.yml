@@ -47,3 +47,4 @@ jobs:
             exit 0
           fi
           npx wrangler deploy
+          node scripts/check-site.mjs
