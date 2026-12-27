@@ -78,8 +78,119 @@ test('two mobile players join, reconnect, finish, and start a rematch', async ({
     await button(page, 'Scoreboard').tap()
     await expect(page.locator('#scores tbody tr td:last-child')).toHaveText(['7.00', '7.00'])
     await expect(page.locator('#scores')).toBeVisible()
+    await button(page, 'Done').tap()
+    await button(guest, 'Rename Gold').tap()
+    await guest.locator('#new-name').fill('Blue')
+    await button(guest, 'Save').tap()
+    await expect(guest.locator('#rename-error')).toContainText('taken')
+    await guest.locator('#new-name').fill('Mint')
+    await button(guest, 'Save').tap()
+    await expect(page.locator('#summary')).toContainText('Mint')
+    await button(guest, 'Settings').tap()
+    await button(guest, 'Leave room').tap()
+    await expect(guest).toHaveURL(/\/wordherd$/)
+    await expect(page.locator('#summary')).not.toContainText('Mint')
+    await guest.goto(invite)
+    await expect(guest.locator('#name')).toHaveValue('Mint')
+    await button(guest, 'Join').tap()
+    await button(guest, 'Scoreboard').tap()
+    await expect(guest.locator('#scores tbody tr')).toHaveCount(2)
+    const seat = guest.locator('#scores tr[aria-current]')
+    await expect(seat).toContainText('Mint')
+    await expect(seat.locator('td:last-child')).toHaveText('7.00')
     expect(errors).toEqual([])
   } finally {
     await guest.close()
   }
+})
+
+test('system colors and installation from a room invite', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.goto('/wordherd/j/herd')
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(246, 248, 251)')
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(16, 18, 22)')
+  const url = await page.locator('link[rel="manifest"]').getAttribute('href')
+  const manifest = await (await page.request.get(url)).json()
+  expect(manifest.start_url).toBe('/wordherd')
+  expect(manifest.display).toBe('standalone')
+  for (const icon of manifest.icons) expect((await page.request.get(icon.src)).ok()).toBeTruthy()
+  await expect
+    .poll(() =>
+      page.evaluate(
+        async () => (await navigator.serviceWorker.getRegistration('/wordherd'))?.active?.state
+      )
+    )
+    .toBe('activated')
+})
+
+test('a confirmed solve celebrates once, reactions follow the sender and reconnecting persists', async ({
+  page,
+}) => {
+  const players = ['Blue', 'Mint'].map((name) => ({
+    name,
+    id: name,
+    solved: false,
+    words: [],
+    rows: [],
+    pending: '',
+  }))
+  let socket
+  const snapshot = () =>
+    socket.send(
+      JSON.stringify({
+        players,
+        serverNow: Date.now(),
+        game: 1,
+        round: 0,
+        room: 'HERD',
+        seconds: 60,
+        stage: 'playing',
+      })
+    )
+  await page.addInitScript(() => {
+    window.buzzes = 0
+    Object.defineProperty(navigator, 'vibrate', {
+      value: () => {
+        window.buzzes++
+        return true
+      },
+    })
+  })
+  await page.routeWebSocket('**/api/room/HERD', (ws) => {
+    ws.onMessage((raw) => {
+      const m = JSON.parse(raw)
+      if (m.type === 'join') {
+        const initial = !socket
+        socket = ws
+        if (initial) snapshot()
+      }
+      if (m.type === 'reaction') ws.send(JSON.stringify({ ...m, id: 'Blue' }))
+    })
+  })
+  await page.goto('/wordherd/j/herd')
+  await page.locator('#name').fill('Blue')
+  await button(page, 'Join').tap()
+  await expect(page.locator('#game')).toBeVisible()
+  await expect(button(page, 'React')).toHaveCount(0)
+  await guess(page, 'CRANE')
+  expect(await page.evaluate(() => window.buzzes)).toEqual(0)
+  Object.assign(players[0], { solved: true, words: ['CRANE'], rows: ['ggggg'] })
+  snapshot()
+  await expect(page.locator('.got-it')).toHaveText('GOT IT!')
+  await expect(page.locator('#live')).toContainText('GOD MODE')
+  await button(page, 'View board for Mint').tap()
+  await button(page, 'React').tap()
+  await button(page, 'Applause').tap()
+  await expect(page.locator('.reaction')).toHaveText('👏')
+  const first = socket
+  await first.close({ code: 1001 })
+  await expect(page.locator('#live')).toContainText('Reconnecting')
+  await page.waitForTimeout(2800)
+  await expect(page.locator('#live')).toContainText('Reconnecting')
+  await expect(page.locator('.reaction')).toHaveCount(0)
+  expect(socket !== first).toBe(true)
+  snapshot()
+  await expect(page.locator('#live')).toContainText('GOD MODE')
+  expect(await page.evaluate(() => window.buzzes)).toBe(1)
 })

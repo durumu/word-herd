@@ -48,3 +48,7 @@ await png(
   ${defs}
   <use href="#sheep" transform="translate(47 89) scale(4.3)" color="#f5f7fc"/>`
 )
+await sharp(fileURLToPath(file('sheep.png')))
+  .resize(192, 192)
+  .png({ compressionLevel: 9 })
+  .toFile(fileURLToPath(file('sheep-192.png')))

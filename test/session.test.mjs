@@ -402,3 +402,80 @@ test('one completion event per game, including rematches, without extra storage 
   assert.equal(f.events.length, 2)
   assert.equal(f.events[1].rounds, 6)
 })
+
+test('rename and rejoin keep the same score and turn without sharing a token or accepting stale actions', async () => {
+  const f = await fixture(2)
+  const [a, b] = f.sockets
+  await f.guess(a, 'EVICT', 20)
+  await f.guess(b, 'EVICT', 30)
+  assert.deepEqual(f.state.photoFinish, { count: 2, guesses: 1 })
+  await f.send(a, { type: 'start', game: 1 }, 40)
+  assert.equal(f.state.photoFinish, undefined)
+  await f.guess(a, 'CRANE', 50)
+  const old = a.auth.id
+  for (const name of ['p2', '🥇', '   ']) {
+    await f.send(a, { type: 'rename', name }, 55)
+    assert(a.data.error)
+    assert.equal(f.state.players[0].name, 'P1')
+  }
+  await f.send(a, { type: 'rename', name: '  New   name  ' }, 60)
+  assert.equal(b.data.standings.find((r) => r.id === old).name, 'New name')
+  assert.equal(a.data.players[0].pending, 'CRANE')
+  await f.send(a, { type: 'leave' }, 65)
+  assert(!JSON.stringify(b.data).includes(a.auth.token))
+  await f.wake()
+  const impostor = await f.open(3, 70, { name: 'New name' })
+  assert(!impostor.data.standings.some((r) => r.id === impostor.auth.id))
+  const back = await f.open(1, 75, { name: 'Returned' })
+  assert.notEqual(back.auth.id, old)
+  assert.equal(back.data.players[0].pending, 'CRANE')
+  assert.equal(back.data.standings.length, 2)
+  assert.deepEqual(
+    b.data.standings.find((r) => r.id === back.auth.id),
+    { id: back.auth.id, name: 'Returned', played: 1, wins: 1, solved: 1, guesses: 1 }
+  )
+  await f.send(a, { type: 'rename', name: 'Stale' }, 80)
+  assert(a.data.error)
+  await f.close(a, 85)
+  assert.equal(f.state.players.find((p) => p.id === back.auth.id).name, 'Returned')
+})
+test('an empty scored room survives a manual leave and wake for thirty minutes', async () => {
+  const f = await fixture(1)
+  const [a] = f.sockets
+  await f.guess(a, 'EVICT', 20)
+  await f.send(a, { type: 'leave' }, 100)
+  await f.wake()
+  assert.equal(f.state.expires, 1800100)
+  const back = await f.open(1, 1800099)
+  assert.equal(back.data.players[0].solved, true)
+  assert.equal(back.data.standings[0].played, 1)
+  await f.send(back, { type: 'leave' }, 1800100)
+  await f.alarm(3600100)
+  assert.equal(f.state, null)
+})
+test('only opted-in solvers can send and see short-lived reactions without storage calls', async () => {
+  const f = await fixture(0)
+  delete f.state.answer
+  const a = await f.open(1, 10, { reactions: true }),
+    b = await f.open(2, 11, { reactions: true }),
+    c = await f.open(3, 12, { reactions: true }),
+    legacy = await f.open(4, 13)
+  f.state.answer = 'EVICT'
+  await f.guess(a, 'EVICT', 20)
+  await f.guess(b, 'EVICT', 25)
+  await f.guess(legacy, 'EVICT', 30)
+  const { writes, alarms } = f.db
+  const msg = { type: 'reaction', emoji: '👏', game: 1, id: c.auth.id }
+  await f.send(c, msg, 100)
+  await f.send(a, { ...msg, game: 0 }, 105)
+  await f.send(a, { ...msg, emoji: 'other' }, 110)
+  assert(!b.data.type)
+  await f.send(a, msg, 120)
+  assert.deepEqual(b.data, { ...msg, id: a.auth.id })
+  assert(!c.data.type)
+  assert(!legacy.data.type)
+  await f.send(a, { ...msg, emoji: '🐑' }, 121)
+  assert.equal(b.data.emoji, '👏')
+  assert.equal(f.db.writes, writes)
+  assert.equal(f.db.alarms, alarms)
+})

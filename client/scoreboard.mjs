@@ -1,27 +1,5 @@
-// Names order tied players for display only.
-const compareRank = (a, b) => a.average - b.average || b.wins - a.wins || b.played - a.played
-
-// Historical entries store successful guesses only. Derive the penalty so old
-// rooms and new rooms use exactly the same scoring rule.
-export function rankedScores(standings, players) {
-  const scores = standings.map(({ id, name, wins, played, solved, guesses }) => ({
-    id,
-    name,
-    wins,
-    played,
-    average: (guesses + 7 * (played - solved)) / played,
-  }))
-  scores.sort((a, b) => compareRank(a, b) || a.name.localeCompare(b.name))
-  let rank
-  for (const [i, row] of scores.entries()) {
-    if (i === 0 || compareRank(row, scores[i - 1]) !== 0) rank = i + 1
-    row.rank = rank
-  }
-  for (const { id, name } of players) {
-    if (!scores.some((row) => row.id === id)) scores.push({ id, name, wins: 0, played: 0 })
-  }
-  return scores
-}
+import { rankedScores } from '../shared/ranking.mjs'
+export { rankedScores }
 
 const medals = ['🥇', '🥈', '🥉']
 export function medalSuffix(rank) {
@@ -42,6 +20,14 @@ export function showScores(dialog, room) {
       entry.average?.toFixed(2) ?? '—',
     ]) {
       row.insertCell().textContent = value
+    }
+    if (entry.movement) {
+      const change = document.createElement('span')
+      const up = entry.movement > 0
+      change.className = up ? 'rise' : 'fall'
+      change.textContent = (up ? '▲' : '▼') + Math.abs(entry.movement)
+      change.setAttribute('aria-label', (up ? 'Up ' : 'Down ') + Math.abs(entry.movement))
+      row.cells[0].append(change)
     }
     return row
   })

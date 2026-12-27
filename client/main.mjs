@@ -1,4 +1,6 @@
-import { createElement, Trophy, Settings } from 'lucide'
+import { createElement, Trophy, Settings, SmilePlus } from 'lucide'
+import { BoardEffects, newlySolved } from './effects.mjs'
+import { reactions } from '../shared/reactions.mjs'
 import { showScores } from './scoreboard.mjs'
 import confetti from 'canvas-confetti'
 import { render, activeDeadline, awayLabel, watchable } from './board.mjs'
@@ -10,7 +12,10 @@ const $ = (id) => document.getElementById(id),
   game = $('game'),
   dialog = $('settings'),
   scores = $('scores')
-const icons = { scores: Trophy, settings: Settings }
+const rename = $('rename'),
+  picker = $('reactions')
+const effects = new BoardEffects($('effects'))
+const icons = { scores: Trophy, settings: Settings, react: SmilePlus }
 const read = (k) => {
   try {
     return localStorage.getItem('herd-' + k)
@@ -39,6 +44,13 @@ let data = null,
 const now = () => Date.now() + offset
 const base = '/wordherd'
 $('back').href = base
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register(base + '/sw.js', { scope: base }).catch(() => {
+      // A private browser session can still play without the offline page.
+    })
+  })
+}
 const invited = location.pathname
   .slice(base.length)
   .match(/^\/j\/([a-z]{4})\/?$/i)?.[1]
@@ -55,8 +67,8 @@ function fail(message) {
   input = new GuessInput()
   watching = null
   notice = ''
-  if (dialog.open) dialog.close()
-  if (scores.open) scores.close()
+  effects.clear()
+  for (const el of [dialog, scores, rename, picker]) if (el.open) el.close()
   show('home')
   data = null
   $('error').textContent = message
@@ -69,7 +81,7 @@ function flash(message) {
 }
 function send(m) {
   if (!online()) {
-    flash('Reconnecting…')
+    paint()
     return false
   }
   return connection.send(m)
@@ -95,11 +107,39 @@ for (const key of ['hard', 'colorBlind', 'prefill']) {
 $('seconds').onchange = () => send({ type: 'timer', seconds: Number($('seconds').value) })
 $('close').onclick = () => dialog.close()
 $('close-scores').onclick = () => scores.close()
+function openRename() {
+  $('new-name').value = data.players[0].name
+  $('rename-error').textContent = ''
+  rename.showModal()
+  $('new-name').select()
+}
+$('cancel-rename').onclick = () => rename.close()
+$('rename-form').onsubmit = (e) => {
+  e.preventDefault()
+  const nextName = $('new-name').value.trim()
+  if (nextName === data.players[0].name) return rename.close()
+  if (send({ type: 'rename', name: nextName })) $('save-name').disabled = true
+}
+$('cancel-reaction').onclick = () => picker.close()
+for (const [emoji, description] of reactions) {
+  const b = document.createElement('button')
+  b.textContent = emoji
+  b.setAttribute('aria-label', description)
+  b.onclick = () => {
+    picker.close()
+    if (data?.players[0].solved) send({ type: 'reaction', game: data.game, emoji })
+  }
+  $('choices').append(b)
+}
+// Keep the same private token for a future join, without auto-resuming a vacated seat.
+function markLeft() {
+  if (token) save(code, 'left:' + token)
+}
 $('leave').onclick = () => {
   if (online()) send({ type: 'leave' })
   connection?.stop()
   rememberReceipt(null)
-  save(code, '')
+  markLeft()
   location.assign(base)
 }
 async function copy() {
@@ -124,7 +164,17 @@ function paint() {
   const t = now()
   if (watching && !data.players.some((p) => p.id === watching && watchable(data, p, t)))
     watching = null
-  const art = render(w, h, { ...data, ...prefs, draft, notice, noticeUntil, watching }, t)
+  const art = render(
+    w,
+    h,
+    { ...data, ...prefs, draft, notice, noticeUntil, watching, reconnecting: !online() },
+    t
+  )
+  effects.place(art.stats)
+  if (!online()) {
+    if (picker.open) picker.close()
+    if (rename.open) rename.close()
+  }
   const svg = game.querySelector('svg')
   svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h)
   svg.innerHTML = art.svg
@@ -144,7 +194,7 @@ function paint() {
     }
     const b = buttons.get(action)
     b.setAttribute('aria-label', name)
-    b.disabled = inputKey(action) && !canType()
+    b.disabled = inputKey(action) ? !canType() : !online() && ['rename', 'next'].includes(action)
     Object.assign(b.style, {
       left: x + 'px',
       top: y + 'px',
@@ -162,7 +212,7 @@ function paint() {
     timer: art.remaining === null ? '' : art.remaining + ' seconds left',
     live: [
       art.message,
-      art.message === 'GOD MODE' && art.waiting,
+      art.subline,
       draft && 'Current guess ' + draft.split('').join(' '),
       art.descriptions[0],
     ]
@@ -174,6 +224,8 @@ function paint() {
 }
 function press(key) {
   if (!data) return
+  if (key === 'rename') return openRename()
+  if (key === 'react') return picker.showModal()
   if (key === 'copy') return copy()
   if (key === 'settings') return openSettings()
   if (key === 'scores') return showScores(scores, data)
@@ -194,6 +246,8 @@ function press(key) {
   paint()
 }
 function celebrate() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  navigator.vibrate?.([35, 45, 65])
   confetti({
     particleCount: 100,
     spread: 70,
@@ -217,7 +271,21 @@ try {
   receipt = JSON.parse(sessionStorage.getItem('herd-submitted'))
 } catch {}
 function receive(msg, first) {
+  if (msg.type === 'reaction') {
+    if (msg.game !== data?.game || !data.players[0].solved) return
+    const sender = data.players.find((p) => p.id === msg.id && p.solved)
+    if (sender) {
+      effects.show(sender, msg.emoji)
+      paint()
+    }
+    return
+  }
   if (msg.error) {
+    if (msg.action === 'rename') {
+      $('save-name').disabled = false
+      $('rename-error').textContent = msg.error
+      return
+    }
     if (!msg.action || msg.action === 'guess') input.reject()
     flash(msg.error)
     return
@@ -228,6 +296,8 @@ function receive(msg, first) {
   rememberReceipt(receiptFor(msg, receipt, input.request()))
   input.observe(msg)
   if (fresh) {
+    effects.clear()
+    if (picker.open) picker.close()
     confetti.reset()
     if (scores.open) scores.close()
   }
@@ -235,8 +305,15 @@ function receive(msg, first) {
   const retry = first && input.request()
   if (retry) connection.send(retry)
   const timedOut = !fresh && me.auto !== data.players[0].auto && me.auto === me.words.length - 1
-  const won = !fresh && me.solved && !data.players[0].solved
-  // The Worker sends totals at join and game completion, not on each guess.
+  if (first || me.name !== data?.players[0].name) {
+    $('save-name').disabled = false
+    if (rename.open) rename.close()
+    name = $('name').value = me.name
+  }
+  const solved = newlySolved(data, msg)
+  for (const player of solved) effects.show(player)
+  const won = solved.includes(me)
+  // The Worker sends totals at join, rename and game completion, not on each guess.
   msg.standings ??= data?.standings ?? []
   data = msg
   if (scores.open) showScores(scores, data)
@@ -268,15 +345,20 @@ function connect(resume) {
       code,
     join: () => ({
       type: 'join',
+      reactions: true,
       name,
       token,
       resume: !!data || resume,
       prefill: prefs.prefill,
       receipt: receipt?.room === code ? receipt : undefined,
     }),
-    retrying: () => flash('Reconnecting…'),
+    retrying: () => {
+      if (data) paint()
+      else $('error').textContent = 'Reconnecting…'
+    },
     fail: (reason, status) => {
-      if (status === 4003 || status === 4004) save(code, '')
+      if (status === 4003 || status === 4001) markLeft()
+      if (status === 4004) save(code, '')
       fail(reason)
     },
     receive,
@@ -310,7 +392,7 @@ $('entry').onsubmit = async (e) => {
       if (!result.ok) throw Error()
       code = (await result.json()).code
     }
-    token = read(code) || crypto.randomUUID()
+    token = read(code)?.replace(/^left:/, '') || crypto.randomUUID()
     connect(false)
   } catch {
     fail('Unable to connect. Please try again.')
@@ -322,14 +404,24 @@ if (invited) {
   $('back').hidden = false
   $('code').value = code = invited
   token = read(code)
-  if (token) {
+  if (token && !token.startsWith('left:')) {
     name = $('name').value
     $('error').textContent = 'Rejoining…'
     connect(true)
   }
 }
 document.addEventListener('keydown', (e) => {
-  if (game.hidden || dialog.open || scores.open || e.ctrlKey || e.metaKey || e.altKey) return
+  if (
+    game.hidden ||
+    dialog.open ||
+    scores.open ||
+    rename.open ||
+    picker.open ||
+    e.ctrlKey ||
+    e.metaKey ||
+    e.altKey
+  )
+    return
   if (e.key === 'Enter' && e.target.matches('button:focus-visible')) return
   if (['Enter', 'Backspace'].includes(e.key) || /^[a-z]$/i.test(e.key)) {
     e.preventDefault()
@@ -360,4 +452,7 @@ setInterval(() => {
 }, 250)
 setInterval(() => connection?.heartbeat(), 15000)
 window.addEventListener('pagehide', () => connection?.suspend())
-window.addEventListener('pageshow', () => connection?.resume())
+window.addEventListener('pageshow', () => {
+  connection?.resume()
+  paint()
+})

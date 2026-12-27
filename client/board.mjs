@@ -55,12 +55,12 @@ export const path = (d, color, stroke = 'none', sw = 1.7) =>
   `<path d="${d}" fill="${color}" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/>`
 export const group = (x, y, s, children) =>
   `<g transform="translate(${x} ${y}) scale(${s})">${children}</g>`
-export const bg = '#101216'
-const white = '#f5f7fc',
-  dim = '#adb5c3',
-  line = '#2b3039',
-  slate = '#303644',
-  pale = '#bdc7dc'
+export const bg = 'var(--ink, #101216)'
+const white = 'var(--text, #f5f7fc)',
+  dim = 'var(--dim, #adb5c3)',
+  line = 'var(--line, #2b3039)',
+  slate = 'var(--absent, #303644)',
+  pale = 'var(--muted, #bdc7dc)'
 const clock = (x, y, r, c) =>
   group(
     x,
@@ -83,14 +83,15 @@ export function render(w, h, state, now = Date.now()) {
   const selected = players.findIndex((p) => p.id === state.watching && watchable(state, p, now))
   if (selected > 0) [players[0], players[selected]] = [players[selected], me]
   const { message: status, last, remaining, waiting } = clockState(state, now)
-  const green = '#63dfa1',
-    yellow = '#ffec80'
+  const green = 'var(--accent, #63dfa1)',
+    yellow = '#ffec80',
+    warning = 'var(--warning, #ffec80)'
   const colors = {
     g: colorBlind ? '#208cd0' : '#139667',
     y: yellow,
     n: slate,
-    p: '#202733',
-    e: '#16191f',
+    p: 'var(--submitted, #202733)',
+    e: 'var(--empty, #16191f)',
   }
   const controls = [],
     stats = [],
@@ -117,7 +118,7 @@ export function render(w, h, state, now = Date.now()) {
     group(13, cy - 11, 1, mark) + label(42, cy, 'Word Herd', titleSize, white, 800, 'start', -0.7)
   const roomX = w * 0.553,
     roomSize = Math.min(16, w * 0.041)
-  svg += label(roomX - 10, cy, state.room, roomSize, '#e4eaf1', 700, 'middle', 1.35)
+  svg += label(roomX - 10, cy, state.room, roomSize, 'var(--text, #e4eaf1)', 700, 'middle', 1.35)
   svg += group(
     roomX + roomSize * 1.25,
     cy - 8,
@@ -140,9 +141,12 @@ export function render(w, h, state, now = Date.now()) {
       th = (bh - nameH - 5 * gap) / 6
     const size = Math.min(tw, th)
     const nameY = y + nameH * 0.4
-    stats.push({ index, x, y, bw, bh, tw, th })
+
     const player = players[index + 1],
       own = player === me
+    stats.push({ id: player.id, index, x, y, bw, bh, tw, th, nameH })
+    const nameTarget = Math.max(24, nameH)
+    if (own) hit('rename', 'Rename ' + player.name, x, y, bw, nameTarget)
     const medal = medals.get(player.id) ?? ''
     if (large) {
       svg += label(
@@ -169,7 +173,7 @@ export function render(w, h, state, now = Date.now()) {
           nameY - fs * 0.36,
           fit(parts[0], max),
           fs,
-          late ? yellow : white,
+          late ? warning : white,
           600
         )
         svg += label(
@@ -177,7 +181,7 @@ export function render(w, h, state, now = Date.now()) {
           nameY + fs * 0.67,
           fit(parts.slice(1).join(' '), max, medal),
           fs,
-          late ? yellow : white,
+          late ? warning : white,
           600
         )
       } else {
@@ -186,7 +190,7 @@ export function render(w, h, state, now = Date.now()) {
           nameY + 0.5,
           fit(player.name, max, medal),
           fs,
-          late ? yellow : '#d7dce6',
+          late ? warning : 'var(--text, #d7dce6)',
           600
         )
       }
@@ -208,7 +212,9 @@ export function render(w, h, state, now = Date.now()) {
           ty = y + nameH + r * (th + gap)
         const ch = r === player.rows.length ? activeWord?.[c] : player.words?.[r]?.[c]
         const tag = rows[r]?.[c] || (ch ? 'p' : 'e')
-        const border = { e: '#697587', p: pale, n: '#788498' }[tag] || 'none'
+        const border =
+          { e: 'var(--border, #697587)', p: pale, n: 'var(--absent-border, #788498)' }[tag] ||
+          'none'
         const sw = tag === 'p' ? (large ? 2.4 : 1.55) : border === 'none' ? 0 : 1
         const radius = colorBlind && tag === 'y' ? size / 2 : Math.min(7, size * 0.15)
         svg += rect(tx + sw / 2, ty + sw / 2, tw - sw, th - sw, radius, colors[tag], border, sw)
@@ -233,10 +239,10 @@ export function render(w, h, state, now = Date.now()) {
       const start = top + (height - awaySize - gap - btnH) / 2
       const buttonY = start + awaySize + gap
       const buttonW = Math.min(94, bw * 0.92)
-      svg += '<g opacity=".93">' + rect(x, top, bw, height, 6, '#1b2029') + '</g>'
+      svg += '<g opacity=".93">' + rect(x, top, bw, height, 6, 'var(--surface, #1b2029)') + '</g>'
       svg += label(cx, start + awaySize / 2, away, awaySize, white, 750)
       svg += rect(cx - buttonW / 2, buttonY, buttonW, btnH, Math.min(7, btnH / 3), yellow)
-      svg += label(cx, buttonY + btnH / 2, 'Remove?', Math.min(14, buttonW / 5.3), bg, 750)
+      svg += label(cx, buttonY + btnH / 2, 'Remove?', Math.min(14, buttonW / 5.3), '#101216', 750)
       hit(
         'kick-' + player.id,
         'Remove disconnected player ' + player.name + '? ' + away,
@@ -250,9 +256,9 @@ export function render(w, h, state, now = Date.now()) {
         'watch-' + player.id,
         large || own ? 'Return to my board' : 'View board for ' + player.name,
         x,
-        y,
+        y + (own ? nameTarget : 0),
         bw,
-        bh
+        bh - (own ? nameTarget : 0)
       )
     }
   }
@@ -284,41 +290,59 @@ export function render(w, h, state, now = Date.now()) {
     board(i, x, top + row * (slice + 5), mw, slice, nameH)
   }
   const statusY = kb - bar / 2
-  const message = state.notice && now < state.noticeUntil ? state.notice : status
+  const message = state.reconnecting
+    ? 'Reconnecting…'
+    : state.notice && now < state.noticeUntil
+      ? state.notice
+      : status
   const timed = !end && remaining !== null
-  const right = end ? 100 : me.pending || me.solved ? 0 : 78,
-    space = w - right - (timed ? 81 : 11)
+  const react = me.solved && n > 0 && !state.reconnecting
+  const right = end ? 100 : me.pending || me.solved ? 0 : 78
+  const actionX = w - right - (react ? 46 : 0)
+  if (react) hit('react', 'React', actionX, kb - bar, 44, bar - keyGap / 2)
+  const space = actionX - (timed ? 81 : 11)
   const statusSize = Math.min(16, (space - 18) / (message.length * 0.53))
   if (timed) {
-    const tint = remaining <= 5 ? '#ffac9e' : yellow
-    svg += rect(13, statusY - 14, 61, 28, 9, remaining <= 5 ? '#422425' : '#342e1e')
+    const tint = remaining <= 5 ? 'var(--urgent, #ffac9e)' : warning
+    svg += rect(
+      13,
+      statusY - 14,
+      61,
+      28,
+      9,
+      remaining <= 5 ? 'var(--urgent-bg, #422425)' : 'var(--clock-bg, #342e1e)'
+    )
     svg +=
       clock(27, statusY, 7, tint) +
       label(52, statusY, remaining + 's', remaining >= 100 ? 12 : 14, tint, 700)
   }
-  if (message === 'GOD MODE' && waiting) {
-    const cx = timed ? (w + 80) / 2 : w / 2
-    svg += label(cx, statusY - 9, message, 14, green, 800, 'middle', 1.3)
+  const god = message === 'GOD MODE'
+  const finish = end && state.photoFinish && (god || message === status)
+  const subline = finish
+    ? 'Photo finish · ' + state.photoFinish.count + ' tied in ' + state.photoFinish.guesses
+    : god && waiting
+  if (god || subline) {
+    const cx = (actionX + (timed ? 80 : 0)) / 2
     svg += label(
       cx,
-      statusY + 8,
-      waiting,
-      Math.min(13, (w - (timed ? 100 : 20)) / (waiting.length * 0.68)),
-      pale,
-      550
-    )
-  } else if (message === 'GOD MODE')
-    svg += label(
-      w / 2,
-      statusY,
+      statusY - (subline ? 9 : 0),
       message,
-      Math.min(statusSize, w * 0.045),
-      green,
+      Math.min(subline ? 14 : 16, statusSize),
+      god ? green : white,
       800,
       'middle',
-      1.3
+      god ? 1.3 : 0
     )
-  else svg += label(timed ? 83 : 14, statusY, message, statusSize, white, 550, 'start', -0.2)
+    if (subline)
+      svg += label(
+        cx,
+        statusY + 8,
+        subline,
+        Math.min(13, space / (subline.length * 0.64)),
+        pale,
+        550
+      )
+  } else svg += label(timed ? 83 : 14, statusY, message, statusSize, white, 550, 'start', -0.2)
   if (right) {
     const action = end ? 'Next game' : 'Clear'
     svg += rect(w - right, statusY - 9, 1, 18, 0, line)
@@ -360,8 +384,8 @@ export function render(w, h, state, now = Date.now()) {
       const size = key.length > 1 ? 1.5 : 1,
         kw = unit * size - gap
       const tag = known[key],
-        fill = tag === 'n' ? '#292e37' : tag ? colors[tag] : '#5d697b'
-      const ink = tag === 'n' ? '#a0a9b9' : tag ? '#080f12' : white
+        fill = tag === 'n' ? 'var(--used, #292e37)' : tag ? colors[tag] : 'var(--key, #5d697b)'
+      const ink = tag === 'n' ? 'var(--used-text, #a0a9b9)' : tag ? '#080f12' : white
       svg += rect(
         x,
         y,
@@ -369,7 +393,7 @@ export function render(w, h, state, now = Date.now()) {
         keyH,
         colorBlind && tag === 'y' ? kw / 2 : 6,
         fill,
-        tag === 'n' ? '#8491a2' : 'none'
+        tag === 'n' ? 'var(--used-border, #8491a2)' : 'none'
       )
       if (key === 'Backspace')
         svg += group(
@@ -403,5 +427,5 @@ export function render(w, h, state, now = Date.now()) {
       x += unit * size
     })
   })
-  return { svg, controls, stats, descriptions, message, remaining, waiting }
+  return { svg, controls, stats, descriptions, message, remaining, waiting, subline }
 }

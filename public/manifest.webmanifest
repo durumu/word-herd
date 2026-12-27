@@ -1,0 +1,14 @@
+{
+  "id": "/wordherd",
+  "name": "Word Herd",
+  "short_name": "Word Herd",
+  "start_url": "/wordherd",
+  "scope": "/wordherd",
+  "display": "standalone",
+  "background_color": "#101216",
+  "theme_color": "#101216",
+  "icons": [
+    { "src": "/wordherd/sheep-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/wordherd/sheep.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

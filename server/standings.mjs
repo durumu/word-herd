@@ -1,13 +1,20 @@
+import { rankedScores } from '../shared/ranking.mjs'
+
 // Called only on the playing -> over transition. Save the totals alongside
 // the final row, never on a reconnect or when rendering the results.
 export function finishGame(room) {
   room.stage = 'over'
   room.standings ??= []
+  for (const { id, rank } of rankedScores(room.standings, [])) {
+    room.standings.find((entry) => entry.id === id).previousRank = rank
+  }
   const results = room.players.map((player) => ({
     player,
     guesses: player.words.includes(room.answer) ? player.words.length : null,
   }))
   const best = Math.min(...results.map((r) => r.guesses ?? Infinity))
+  const count = results.filter((r) => r.guesses === best).length
+  room.photoFinish = count > 1 ? { count, guesses: best } : null
   for (const { player, guesses } of results) {
     let entry = room.standings.find((row) => row.id === player.id)
     if (!entry) {

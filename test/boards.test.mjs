@@ -84,3 +84,38 @@ test('earned medals stay with their players on crowded phone boards and during i
   }
   assert.doesNotMatch(render(390, 664, { ...state, standings: [] }).svg, /[🥇🥈🥉]/u)
 })
+
+test('rename, inspect and reaction targets stay separate through a photo finish', async () => {
+  const { newlySolved } = await import('../client/effects.mjs')
+  const s = emptyRoom('HILL', 0)
+  for (let i = 0; i < 11; i++) join(s, crypto.randomUUID(), 'Player ' + i, 0)
+  s.answer = 'EVICT'
+  const [me, b] = s.players
+  const before = view(s, me, 0)
+  for (const p of s.players) act(s, p, { type: 'guess', game: s.game, round: 0, word: 'EVICT' }, 1)
+  const after = view(s, me, 1)
+  assert.equal(newlySolved(before, after).length, 11)
+  assert.deepEqual(newlySolved(after, after), [])
+  assert.deepEqual(newlySolved(null, after), [])
+  for (const [w, h] of [
+    [320, 480],
+    [390, 664],
+    [430, 932],
+  ]) {
+    const art = render(w, h, { ...after, watching: b.id })
+    assert.match(art.subline, /Photo finish/)
+    for (const action of ['react', 'rename', 'next']) {
+      const a = art.controls.find((c) => c.action === action)
+      assert(a.width >= 24 && a.height >= 24)
+      for (const other of art.controls)
+        if (other !== a)
+          assert(
+            a.x + a.width <= other.x + 0.01 ||
+              other.x + other.width <= a.x + 0.01 ||
+              a.y + a.height <= other.y + 0.01 ||
+              other.y + other.height <= a.y + 0.01
+          )
+    }
+    assert.equal(render(w, h, { ...after, reconnecting: true }).message, 'Reconnecting…')
+  }
+})

@@ -11,6 +11,37 @@
   --text: #f5f7fc;
   --muted: #bdc7dc;
 }
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --ink: #f6f8fb;
+    --text: #152236;
+    --accent: #00734f;
+    --muted: #485971;
+    --dim: #495871;
+    --button: #e2e9f2;
+    --line: #cfd7e3;
+    --border: #8794a9;
+    --surface: #fff;
+    --panel: #fff;
+    --absent: #c4cedc;
+    --absent-border: #9eacbf;
+    --key: #dce4ee;
+    --used: #8794a8;
+    --used-text: #0b1728;
+    --used-border: #72829c;
+    --empty: #fff;
+    --submitted: #e6edf6;
+    --warning: #805300;
+    --clock-bg: #fff1bf;
+    --urgent: #952722;
+    --urgent-bg: #ffded9;
+    --danger: #a62c21;
+  }
+  .flock {
+    filter: drop-shadow(0 2px 2px #14264342);
+  }
+}
 body {
   margin: 0;
   background: var(--ink);
@@ -49,7 +80,7 @@ select {
   font-weight: 650;
   border-radius: 12px;
   padding: 13px 16px;
-  background: #29313e;
+  background: var(--button, #29313e);
   border: 0;
 }
 button:active {
@@ -60,7 +91,7 @@ button:disabled {
   cursor: default;
 }
 :focus-visible {
-  outline: 3px solid #fff;
+  outline: 3px solid var(--text);
   outline-offset: 2px;
 }
 a,
@@ -90,9 +121,9 @@ a,
   gap: 12px;
   width: min(62vw, 244px, 80dvh);
   aspect-ratio: 1;
-  border: 1px solid #313945;
+  border: 1px solid var(--line, #313945);
   border-radius: 22%;
-  background: #1b2029;
+  background: var(--surface, #1b2029);
   text-decoration: none;
   color: var(--text);
 }
@@ -113,7 +144,7 @@ a,
   border-color: var(--accent);
 }
 .tile:active {
-  background: #252e39;
+  background: var(--button, #252e39);
 }
 h1 {
   font-size: clamp(2.65rem, 13vw, 3.6rem);
@@ -154,11 +185,11 @@ form input,
 select {
   padding: 15px 14px;
   border-radius: 12px;
-  border: 1px solid #778296;
-  background: #1b2029;
+  border: 1px solid var(--border, #778296);
+  background: var(--surface, #1b2029);
 }
 form input::placeholder {
-  color: #afb9c9;
+  color: var(--muted, #afb9c9);
 }
 .primary {
   background: var(--accent);
@@ -186,7 +217,7 @@ dialog label {
 .divider::after {
   content: '';
   height: 1px;
-  background: #383e49;
+  background: var(--line, #383e49);
   flex: 1;
 }
 .join input {
@@ -211,7 +242,7 @@ dialog label {
 #error {
   margin: 12px 0 0;
   min-height: 24px;
-  color: #ffcb9a;
+  color: var(--warning, #ffcb9a);
 }
 .bar {
   margin: 0 0 20px;
@@ -241,16 +272,16 @@ main {
 }
 #controls button:focus-visible {
   outline-offset: -2px;
-  box-shadow: inset 0 0 0 3px #101216;
+  box-shadow: inset 0 0 0 3px var(--ink);
 }
 dialog {
   max-height: 90dvh;
   overflow: auto;
-  background: #1a1e25;
+  background: var(--panel, #1a1e25);
   color: inherit;
   width: min(390px, 94%);
   padding: 20px;
-  border: 1px solid #383e49;
+  border: 1px solid var(--line, #383e49);
   border-radius: 22px;
 }
 dialog::backdrop {
@@ -262,7 +293,7 @@ dialog .bar {
 dialog label {
   padding: 15px 0;
   font-weight: 650;
-  border-bottom: 1px solid #383e49;
+  border-bottom: 1px solid var(--line, #383e49);
   cursor: pointer;
 }
 dialog small {
@@ -273,7 +304,7 @@ dialog small {
   line-height: 1.38;
   margin-top: 5px;
 }
-dialog input {
+dialog input[type='checkbox'] {
   flex-shrink: 0;
   appearance: none;
   width: 46px;
@@ -284,7 +315,7 @@ dialog input {
   padding: 3px;
   cursor: pointer;
 }
-dialog input::before {
+dialog input[type='checkbox']::before {
   content: '';
   display: block;
   background: white;
@@ -292,10 +323,10 @@ dialog input::before {
   height: 22px;
   border-radius: 50%;
 }
-dialog input:checked {
+dialog input[type='checkbox']:checked {
   background: var(--accent);
 }
-dialog input:checked::before {
+dialog input[type='checkbox']:checked::before {
   transform: translateX(18px);
   background: var(--ink);
 }
@@ -318,7 +349,7 @@ dialog input:checked::before {
 }
 #leave {
   margin-top: 18px;
-  color: #ffb4ac;
+  color: var(--danger, #ffb4ac);
   width: 100%;
 }
 .sr {
@@ -342,7 +373,7 @@ dialog input:checked::before {
   width: 36px;
   height: 34px;
   padding: 6px;
-  background: #252a32;
+  background: var(--button, #252a32);
   border-radius: 10px;
 }
 #scores {
@@ -360,12 +391,12 @@ dialog input:checked::before {
 #scores td {
   text-align: right;
   padding: 9px 4px;
-  border-bottom: 1px solid #383e49;
+  border-bottom: 1px solid var(--line, #383e49);
 }
 #scores th {
   position: sticky;
   top: -14px;
-  background: #1a1e25;
+  background: var(--panel, #1a1e25);
   color: var(--muted);
 }
 #scores tr > :nth-child(2) {
@@ -375,4 +406,89 @@ dialog input:checked::before {
 #scores [aria-current] {
   color: var(--accent);
   font-weight: 700;
+}
+
+@media (prefers-color-scheme: light) {
+  #seconds {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%23152236' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  }
+}
+#scores tr > :first-child {
+  white-space: nowrap;
+}
+.rise,
+.fall {
+  display: inline-block;
+  font-size: 0.78em;
+  margin-left: 4px;
+  color: var(--accent);
+  font-weight: 700;
+}
+.fall,
+#rename-error {
+  color: var(--danger, #ffb4ac);
+}
+#rename-error:empty {
+  display: none;
+}
+#rename label {
+  border: 0;
+  padding: 0;
+  font-size: 1.3rem;
+}
+#choices {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-top: 12px;
+}
+#choices button {
+  font-size: 1.7rem;
+  padding: 12px 0;
+}
+#effects {
+  pointer-events: none;
+}
+#effects span {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  white-space: nowrap;
+  line-height: 1;
+  padding: 0.38em 0.45em;
+  box-shadow: 0 3px 14px #07102140;
+  animation: pop-in 1.8s both;
+}
+.got-it {
+  font-weight: 900;
+  color: #082e20;
+  background: #86f3bc;
+  letter-spacing: -0.035em;
+}
+#effects .reaction {
+  background: var(--surface, #262e3b);
+  padding: 0.2em;
+}
+@keyframes pop-in {
+  0% {
+    opacity: 0;
+    scale: 0.8;
+  }
+  12% {
+    opacity: 1;
+    scale: 1.05;
+  }
+  22%,
+  77% {
+    opacity: 1;
+    scale: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #effects span {
+    animation: none;
+  }
 }

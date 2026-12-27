@@ -16,6 +16,7 @@ export const emptyRoom = (room, now) => ({
   expires: now + 120000,
 })
 const solved = (s, p) => p.words.includes(s.answer)
+export const inGodMode = (s, p) => solved(s, p) || p.pending === s.answer
 // A seat exists until it leaves, is removed, or its reconnect window expires.
 // Turn state is derived from the accepted guesses, independent of connectivity.
 export const isAway = (p) => p.connection.state === 'away'
@@ -71,6 +72,25 @@ export function timeoutHelp(s, p) {
   return Math.max(behind, finished / Math.max(1, others.length))
 }
 export const host = (s) => s.players.find((p) => !isAway(p))
+function validName(s, name, me) {
+  name = typeof name === 'string' ? name.trim().replace(/\s+/g, ' ') : ''
+  if (!/^[\p{L}\p{N} ._’'-]{1,14}$/u.test(name))
+    throw Error('Use 1–14 letters or numbers for your name.')
+  if (s.players.some((p) => p !== me && p.name.toLowerCase() === name.toLowerCase()))
+    throw Error('That name is taken.')
+  return name
+}
+
+// The token stays private. A fresh seat ID keeps old sockets and receipts
+// from writing to a new seat, even if it belongs to the same browser.
+function removeSeat(s, player) {
+  s.players = s.players.filter((p) => p !== player)
+  const { id, token, words, pending, auto } = player
+  if (s.standings?.some((row) => row.id === id) || words.length || pending) {
+    s.returning ??= {}
+    s.returning[token] = { id, words, pending, auto }
+  }
+}
 export function join(s, token, name, now, prefill) {
   const existing = s.players.find((p) => p.token === token)
   // Older tabs omit this preference. Keep any explicit choice on reconnect.
@@ -80,11 +100,8 @@ export function join(s, token, name, now, prefill) {
     return existing
   }
   if (s.players.length >= 11) throw Error('This room is full.')
-  name = typeof name === 'string' ? name.trim().replace(/\s+/g, ' ') : ''
-  if (!/^[\p{L}\p{N} ._’'-]{1,14}$/u.test(name))
-    throw Error('Use 1–14 letters or numbers for your name.')
-  if (s.players.some((p) => p.name.toLowerCase() === name.toLowerCase()))
-    throw Error('That name is taken.')
+  name = validName(s, name)
+  const saved = s.returning?.[token]
   const player = {
     token,
     id: crypto.randomUUID(),
@@ -95,12 +112,30 @@ export function join(s, token, name, now, prefill) {
     connection: online(),
     prefill: prefill !== false,
   }
+  if (saved) {
+    const score = s.standings?.find((row) => row.id === saved.id)
+    if (score) Object.assign(score, { id: player.id, name })
+    delete s.returning[token]
+  }
   s.players.push(player)
   if (s.stage === 'lobby') startGame(s)
-  else if (s.stage === 'playing' && player.prefill && s.previous) submit(s, player, s.previous, now)
+  else if (saved?.words) {
+    player.words = saved.words
+    player.auto = saved.auto
+    if (saved.pending) {
+      if (player.words.length < s.round || s.stage === 'over') player.words.push(saved.pending)
+      else player.pending = saved.pending
+    }
+  } else if (s.stage === 'playing' && player.prefill && s.previous)
+    submit(s, player, s.previous, now)
   return player
 }
 function startGame(s) {
+  for (const [token, { id }] of Object.entries(s.returning ?? {})) {
+    if (s.standings?.some((row) => row.id === id)) s.returning[token] = { id }
+    else delete s.returning[token]
+  }
+  delete s.photoFinish
   s.previous = s.answer || ''
   do {
     s.answer = pick(answers)
@@ -142,7 +177,8 @@ function updateClock(s, left, now) {
 }
 
 export function advance(s, now) {
-  s.players = s.players.filter((p) => !isAway(p) || p.connection.until > now)
+  for (const p of s.players) if (isAway(p) && p.connection.until <= now) removeSeat(s, p)
+  if (!s.players.length) s.clock = stopped()
   if (s.stage !== 'playing' || !s.players.length) return
   let left = missing(s)
   const clock = s.clock
@@ -174,10 +210,15 @@ export function advance(s, now) {
 }
 export function act(s, p, m, now) {
   if (!p || isAway(p)) throw Error('Reconnect to the room.')
-  if (m.type === 'leave') s.players = s.players.filter((a) => a !== p)
-  else if (m.type === 'kick') {
-    if (!s.players.some((a) => a.id === m.id && isAway(a))) throw Error('Player is already back.')
-    s.players = s.players.filter((a) => a.id !== m.id)
+  if (m.type === 'leave') removeSeat(s, p)
+  else if (m.type === 'rename') {
+    p.name = validName(s, m.name, p)
+    const entry = s.standings?.find((row) => row.id === p.id)
+    if (entry) entry.name = p.name
+  } else if (m.type === 'kick') {
+    const target = s.players.find((a) => a.id === m.id && isAway(a))
+    if (!target) throw Error('Player is already back.')
+    removeSeat(s, target)
   } else if (m.type === 'prefill') {
     p.prefill = m.enabled === true
   } else if (m.type === 'timer') {
@@ -215,7 +256,7 @@ function playerView(s, p, me, canSeeWords) {
     offline: isAway(p) ? p.connection.until : 0,
     offlineSince: isAway(p) ? p.connection.until - seatGrace : undefined,
     rows: words.map((w) => score(w, s.answer)),
-    solved: hit || solved(s, p),
+    solved: inGodMode(s, p),
     words: visible ? words : undefined,
     pending: visible ? (hit ? '' : p.pending) : !hit && Boolean(p.pending),
     auto: p.auto,
@@ -223,7 +264,7 @@ function playerView(s, p, me, canSeeWords) {
 }
 
 export function view(s, me, now, joining = false) {
-  const canSeeWords = s.stage === 'over' || solved(s, me) || me.pending === s.answer
+  const canSeeWords = s.stage === 'over' || inGodMode(s, me)
   return {
     room: s.room,
     stage: s.stage,
@@ -232,6 +273,7 @@ export function view(s, me, now, joining = false) {
     serverNow: now,
     seconds: s.seconds,
     previous: s.previous,
+    photoFinish: s.photoFinish,
     answer: s.stage === 'over' ? s.answer : undefined,
     standings: joining || s.stage === 'over' ? s.standings : undefined,
     host: host(s)?.id,

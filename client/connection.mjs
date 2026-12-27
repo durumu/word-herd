@@ -49,6 +49,7 @@ export class RoomConnection {
       const first = this.state === 'joining'
       if (first) {
         if (msg.error) return this.stop(msg.error)
+        if (!Array.isArray(msg.players)) return
         this.move('accepted')
         this.attempts = 0
         clearTimeout(this.timer)

@@ -1,3 +1,4 @@
+import { reactions } from '../shared/reactions.mjs'
 import {
   act,
   advance,
@@ -6,6 +7,8 @@ import {
   disconnectSeats,
   emptyRoom,
   isAway,
+  inGodMode,
+  seatGrace,
   join,
   upgradeRoom,
   view,
@@ -42,6 +45,7 @@ function overlay(s) {
 }
 
 export class RoomSession {
+  lastReaction = new WeakMap()
   constructor(ctx, storageMode = 'buffered', onComplete) {
     this.onComplete = onComplete
     this.ctx = ctx
@@ -112,7 +116,7 @@ export class RoomSession {
     this.alarmAt = next
     return this.ctx.storage.setAlarm(next)
   }
-  async publish(now, { buffer = false, joining, refreshScores = false } = {}) {
+  async publish(now, { buffer = false, includeScores = false } = {}) {
     const s = this.room,
       sockets = this.ctx.getWebSockets()
     if (s.expires <= now) {
@@ -137,7 +141,7 @@ export class RoomSession {
       if (row && !isAway(me)) {
         try {
           if (ws.readyState !== 1) throw Error('Closing')
-          ws.serializeAttachment({ token: me.token, id: me.id, row })
+          ws.serializeAttachment({ token: me.token, id: me.id, reactions: auth.reactions, row })
           copies++
         } catch {
           failed = true
@@ -151,7 +155,7 @@ export class RoomSession {
     if (!copies || failed) jobs.push(this.ctx.storage.put('room', checkpoint(s, this.alarmAt)))
     for (const [ws, me] of recipients) {
       try {
-        ws.send(JSON.stringify(view(s, me, now, refreshScores || ws === joining)))
+        ws.send(JSON.stringify(view(s, me, now, includeScores)))
       } catch {
         /* close handler owns disconnect */
       }
@@ -178,7 +182,7 @@ export class RoomSession {
     if (m.resume && !s.players.some((p) => p.token === m.token))
       throw Error('Your seat expired. Join again.')
     const me = join(s, m.token, m.name, now, m.prefill)
-    ws.serializeAttachment({ token: m.token, id: me.id })
+    ws.serializeAttachment({ token: m.token, id: me.id, reactions: m.reactions === true })
     advance(s, now)
     // If every socket disappeared without a close event, a returning tab
     // can replay its own receipt. It still goes through normal guess checks.
@@ -196,6 +200,33 @@ export class RoomSession {
         act(s, me, { type: 'guess', game: r.game, round: r.round, word: r.word, hard: r.hard }, now)
       } catch {
         /* Invalid or obsolete receipts must never prevent rejoining. */
+      }
+    }
+  }
+  // Ephemeral events never change a checkpoint, deadline or room lifetime.
+  // Older tabs only understand snapshots, so require explicit opt-in.
+  react(me, m, now) {
+    const s = this.room
+    if (
+      !me ||
+      isAway(me) ||
+      !inGodMode(s, me) ||
+      m.game !== s.game ||
+      !reactions.some(([emoji]) => emoji === m.emoji) ||
+      now - (this.lastReaction.get(me) ?? -Infinity) < 1500
+    )
+      return
+    this.lastReaction.set(me, now)
+    const event = JSON.stringify({ type: 'reaction', game: s.game, id: me.id, emoji: m.emoji })
+    for (const ws of this.ctx.getWebSockets()) {
+      const auth = ws.deserializeAttachment()
+      const other = auth?.reactions && seatFor(s, auth)
+      if (other && ws.readyState === 1 && inGodMode(s, other)) {
+        try {
+          ws.send(event)
+        } catch {
+          /* Already closing */
+        }
       }
     }
   }
@@ -218,17 +249,21 @@ export class RoomSession {
         this.joinSocket(ws, m, now)
       } else {
         const me = seatFor(s, auth)
+        if (action === 'reaction') {
+          if (due) await this.publish(now)
+          if (auth.reactions && this.room === s) this.react(me, m, now)
+          return
+        }
         act(s, me, m, now)
         buffer = !due && m.type === 'guess' && !!me.pending
       }
-      s.expires = now + (s.players.length ? 12 * 3600000 : 0)
+      s.expires = now + (s.players.length ? 12 * 3600000 : s.standings?.length ? seatGrace : 0)
     } catch (err) {
       if (!auth) ws.close(4001, String(err.message).slice(0, 90))
       else ws.send(JSON.stringify({ error: err.message, action }))
       if (!due) return
     }
-    if (!s.players.length) s.expires = now
-    await this.publish(now, { buffer, joining: auth ? undefined : ws })
+    await this.publish(now, { buffer, includeScores: !auth || action === 'rename' })
   }
   async close(ws, now) {
     const auth = ws.deserializeAttachment()

@@ -70,3 +70,30 @@ test('only the top three ranks get medals', () => {
     '',
   ])
 })
+
+test('movement compares consecutive finishes, including shared ranks', async () => {
+  const { finishGame } = await import('../server/standings.mjs')
+  const room = {
+    answer: 'EVICT',
+    players: ['A', 'B'].map((id) => ({ id, name: id, words: ['EVICT'] })),
+  }
+  const movement = () => rankedScores(room.standings, []).map((row) => [row.id, row.movement])
+  finishGame(room)
+  assert.deepEqual(movement(), [
+    ['A', 0],
+    ['B', 0],
+  ])
+  room.players[0].words = ['CRANE', 'EVICT']
+  finishGame(room)
+  assert.deepEqual(movement(), [
+    ['B', 0],
+    ['A', -1],
+  ])
+  room.players.reverse()
+  room.players[0].words = ['CRANE', 'CLOUD', 'STONE', 'EVICT']
+  finishGame(room)
+  assert.deepEqual(movement(), [
+    ['A', 1],
+    ['B', -1],
+  ])
+})
