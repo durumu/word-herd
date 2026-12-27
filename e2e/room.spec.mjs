@@ -54,10 +54,12 @@ test('two mobile players join, reconnect, finish, and start a rematch', async ({
     }
     for (const p of [page, guest]) {
       await expect(button(p, 'Next game')).toBeVisible()
+      await expect(p.locator('#game > svg text').filter({ hasText: '🥇' })).toHaveCount(2)
       await button(p, 'Scoreboard').tap()
       await expect(p.locator('#scores tbody tr')).toHaveCount(2)
       await expect(p.locator('#scores tbody tr td:last-child')).toHaveText(['7.00', '7.00'])
-      await expect(p.locator('#scores tbody tr td:first-child')).toHaveText(['🥇', '🥇'])
+      await expect(p.locator('#scores tbody tr td:first-child')).toHaveText(['1', '1'])
+      await expect(p.locator('#scores tbody tr td:nth-child(2)')).toHaveText(['Blue 🥇', 'Gold 🥇'])
       await button(p, 'Done').tap()
       await expect(p.locator('#summary')).toContainText('Gold')
     }
@@ -71,6 +73,7 @@ test('two mobile players join, reconnect, finish, and start a rematch', async ({
       await expect(p).toHaveURL(invite)
     }
     await page.reload()
+    await expect(page.locator('#game > svg text').filter({ hasText: '🥇' })).toHaveCount(2)
     await button(page, 'Scoreboard').tap()
     await expect(page.locator('#scores tbody tr td:last-child')).toHaveText(['7.00', '7.00'])
     await expect(page.locator('#scores')).toBeVisible()

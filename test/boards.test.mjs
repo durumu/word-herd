@@ -48,3 +48,37 @@ test('board inspection follows the right player, protects unsolved views and res
     assert(screen(me, lily.id).controls.some((c) => c.action === 'kick-' + lily.id))
   }
 })
+
+test('earned medals stay with their players on crowded phone boards and during inspection', () => {
+  const room = emptyRoom('HILL', 0)
+  for (let i = 0; i < 11; i++)
+    join(room, crypto.randomUUID(), i === 0 ? 'Blue' : i === 1 ? 'Gold' : 'Long Player ' + i, 0)
+  room.answer = 'APPLY'
+  const [me, guest] = room.players
+  act(room, me, { type: 'guess', game: room.game, round: 0, word: 'APPLY' }, 1)
+  const state = view(room, me, 1)
+  state.standings = room.players.map(({ id, name }, i) => ({
+    id,
+    name,
+    played: 1,
+    solved: 1,
+    guesses: Math.min(i + 1, 6),
+    wins: 0,
+  }))
+  for (const [w, h] of [
+    [320, 480],
+    [390, 664],
+    [390, 844],
+    [430, 900],
+  ]) {
+    for (const watching of [null, guest.id]) {
+      const { svg } = render(w, h, { ...state, watching })
+      assert.match(svg, /Blue\s🥇</)
+      assert.match(svg, /Gold\s🥈</)
+      assert.equal(svg.match(/🥉/gu)?.length, 1)
+      assert.equal(svg.match(/[🥇🥈🥉]/gu)?.length, 3)
+      assert.equal(svg.indexOf('🥈') < svg.indexOf('🥇'), !!watching)
+    }
+  }
+  assert.doesNotMatch(render(390, 664, { ...state, standings: [] }).svg, /[🥇🥈🥉]/u)
+})

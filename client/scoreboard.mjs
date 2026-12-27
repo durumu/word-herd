@@ -21,8 +21,9 @@ export function rankedScores(standings, players) {
 }
 
 const medals = ['🥇', '🥈', '🥉']
-export function rankLabel(rank) {
-  return medals[rank - 1] ?? String(rank ?? '—')
+export function medalSuffix(rank) {
+  const medal = medals[rank - 1]
+  return medal ? '\u00a0' + medal : ''
 }
 
 export function showScores(dialog, room) {
@@ -31,8 +32,8 @@ export function showScores(dialog, room) {
     const row = document.createElement('tr')
     if (entry.id === room.players[0].id) row.setAttribute('aria-current', 'true')
     for (const value of [
-      rankLabel(entry.rank),
-      entry.name,
+      entry.rank ?? '—',
+      entry.name + medalSuffix(entry.rank),
       entry.played,
       entry.wins,
       entry.average?.toFixed(2) ?? '—',

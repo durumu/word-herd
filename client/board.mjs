@@ -1,8 +1,15 @@
+import { medalSuffix, rankedScores } from './scoreboard.mjs'
 import { clockPhase } from '../shared/turn.mjs'
 const clueNames = { g: 'correct', y: 'misplaced', n: 'absent' }
 const escapeText = (s) =>
   String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
-const fit = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
+// Truncate only the name, leaving the earned medal intact on narrow boards.
+function fit(name, max, suffix = '') {
+  const chars = Array.from(name)
+  const limit = Math.max(2, max - (suffix ? 2 : 0))
+  const text = chars.length > limit ? chars.slice(0, limit - 1).join('') + '…' : name
+  return text + suffix
+}
 export function awayLabel(p, now) {
   const seconds = Math.max(0, Math.floor((now - p.offlineSince) / 1000))
   if (!Number.isFinite(seconds)) return 'Away'
@@ -67,6 +74,9 @@ export function render(w, h, state, now = Date.now()) {
   const end = state.stage === 'over'
   // Reorder the display only. Seat zero in the server view is always us.
   const players = state.players.slice()
+  const medals = new Map(
+    rankedScores(state.standings ?? [], []).map(({ id, rank }) => [id, medalSuffix(rank)])
+  )
   const selected = players.findIndex((p) => p.id === state.watching && watchable(state, p))
   if (selected > 0) [players[0], players[selected]] = [players[selected], me]
   const { message: status, last, remaining, waiting } = clockState(state, now)
@@ -130,11 +140,12 @@ export function render(w, h, state, now = Date.now()) {
     stats.push({ index, x, y, bw, bh, tw, th })
     const player = players[index + 1],
       own = player === me
+    const medal = medals.get(player.id) ?? ''
     if (large) {
       svg += label(
         x + bw / 2,
         nameY,
-        fit(player.name, Math.floor((bw - (own ? 0 : 38)) / 13)),
+        fit(player.name, Math.floor((bw - (own ? 0 : 38)) / 13), medal),
         16,
         own ? white : green,
         700,
@@ -148,7 +159,7 @@ export function render(w, h, state, now = Date.now()) {
       const fs = Math.max(10, Math.min(14, bw / 5.2, nameH * 0.79))
       const max = Math.max(4, Math.floor(bw / (fs * 0.7)))
       const parts = player.name.split(' ')
-      const split = nameH >= 26 && parts.length > 1 && player.name.length > max
+      const split = nameH >= 26 && parts.length > 1 && player.name.length + (medal ? 2 : 0) > max
       if (split) {
         svg += label(
           x + bw / 2,
@@ -161,7 +172,7 @@ export function render(w, h, state, now = Date.now()) {
         svg += label(
           x + bw / 2,
           nameY + fs * 0.67,
-          fit(parts.slice(1).join(' '), max),
+          fit(parts.slice(1).join(' '), max, medal),
           fs,
           late ? yellow : white,
           600
@@ -170,7 +181,7 @@ export function render(w, h, state, now = Date.now()) {
         svg += label(
           x + bw / 2,
           nameY + 0.5,
-          fit(player.name, max),
+          fit(player.name, max, medal),
           fs,
           late ? yellow : '#d7dce6',
           600
