@@ -1,0 +1,48 @@
+name: iPhone Safari gesture check
+on:
+  push:
+    branches: [test/iphone-zoom]
+permissions:
+  contents: read
+jobs:
+  safari:
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Boot an iPhone
+        run: |
+          xcodebuild -version
+          device=$(xcrun simctl list devices available -j | python3 -c '
+          import json,sys
+          devices=json.load(sys.stdin)["devices"]
+          for runtime in sorted(devices,reverse=True):
+              phones=[p for p in devices[runtime] if p["name"].startswith("iPhone")]
+              if phones:
+                  phone=next((p for p in phones if p["name"] in ["iPhone 16","iPhone 17"]),phones[0])
+                  print(runtime,phone["name"],file=sys.stderr)
+                  print(phone["udid"])
+                  break')
+          test -n "$device"
+          echo "DEVICE=$device" >> "$GITHUB_ENV"
+          xcrun simctl boot "$device"
+          command -v xcodegen || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+      - name: Pinch and double tap in Safari
+        working-directory: ios-check
+        run: |
+          xcodegen generate
+          xcrun simctl bootstatus "$DEVICE" -b
+          xcodebuild test -project SafariCheck.xcodeproj -scheme SafariCheck \
+            -destination "platform=iOS Simulator,id=$DEVICE" \
+            -parallel-testing-enabled NO -resultBundlePath Run.xcresult
+      - name: Export gesture screenshots
+        if: always()
+        run: xcrun xcresulttool export attachments --path ios-check/Run.xcresult --output-path shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: safari
+          path: shots
+          retention-days: 1
