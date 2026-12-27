@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#101216" />
+    <title>Word Herd</title>
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Word Herd" />
+    <meta property="og:title" content="Word Herd" />
+    <meta property="og:url" content="/" />
+    <meta property="og:image" content="/wordherd/word-herd.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Three Word Herd sheep in yellow, white and green" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="apple-touch-icon" href="/wordherd/sheep.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/wordherd/sheep.png" />
+    <link rel="stylesheet" href="/wordherd/style.css" />
+  </head>
+  <body>
+    <section id="home" class="page">
+      <img class="flock" src="/wordherd/flock.svg" width="300" height="102" alt="" />
+      <h1>
+        Word
+        <span>Herd</span>
+      </h1>
+      <p id="intro"></p>
+      <form id="entry">
+        <label for="name">Your name</label>
+        <input
+          id="name"
+          autocomplete="nickname"
+          placeholder="Display name"
+          required
+          maxlength="14"
+        />
+        <button id="create" type="submit" class="primary">Create a game</button>
+        <div class="divider" id="divider">or join a game</div>
+        <div class="join">
+          <input
+            id="code"
+            placeholder="Room code"
+            aria-label="Four-letter room code"
+            maxlength="4"
+            enterkeyhint="go"
+            autocapitalize="characters"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button id="join" type="submit">Join</button>
+        </div>
+        <a id="back" hidden href="/wordherd">Back to home</a>
+      </form>
+      <p role="alert" id="error"></p>
+    </section>
+    <main id="game" aria-label="Word Herd" hidden>
+      <svg aria-hidden="true"></svg>
+      <div class="sr" id="summary"></div>
+      <div id="controls"></div>
+      <section id="scores" aria-label="Room scoreboard" hidden>
+        <table>
+          <thead>
+            <tr>
+              <th>Room scores</th>
+              <th>Wins</th>
+              <th>Solved</th>
+              <th title="Average guesses per solve">Avg.</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </section>
+      <div class="sr" id="live" role="status"></div>
+      <div class="sr" id="timer" role="timer"></div>
+    </main>
+    <dialog aria-label="Settings">
+      <div class="bar">
+        <strong>Settings</strong>
+        <button class="plain" id="close">Done</button>
+      </div>
+      <label>
+        <span>
+          Hard mode
+          <small>Keep exact matches in place and reuse misplaced letters.</small>
+        </span>
+        <input type="checkbox" role="switch" id="hard" />
+      </label>
+      <label>
+        <span>Color blind mode</span>
+        <input type="checkbox" role="switch" id="colorBlind" />
+      </label>
+      <label>
+        <span>Start with the last answer</span>
+        <input type="checkbox" role="switch" id="prefill" checked />
+      </label>
+      <label>
+        <span>Last player timer</span>
+        <select id="seconds"></select>
+      </label>
+      <button id="leave">Leave room</button>
+    </dialog>
+    <script type="module" src="/wordherd/main.mjs"></script>
+  </body>
+</html>

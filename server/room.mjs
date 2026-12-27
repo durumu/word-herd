@@ -1,0 +1,244 @@
+import { finishGame } from './standings.mjs'
+import { canGuess, turnState, timerOptions, clockPhase } from '../shared/turn.mjs'
+import { answers } from './words.mjs'
+import { pick, score, clueError, timeoutWord, dictionary } from './rules.mjs'
+export const seatGrace = 30 * 60 * 1000
+const quietPeriod = 120000
+const stopped = () => ({ kind: 'off' })
+export const emptyRoom = (room, now) => ({
+  room,
+  players: [],
+  stage: 'lobby',
+  clock: stopped(),
+  seconds: 60,
+  game: 0,
+  round: 0,
+  expires: now + 120000,
+})
+const solved = (s, p) => p.words.includes(s.answer)
+// A seat exists until it leaves, is removed, or its reconnect window expires.
+// Turn state is derived from the accepted guesses, independent of connectivity.
+export const isAway = (p) => p.connection.state === 'away'
+const online = () => ({ state: 'online' })
+const away = (until) => ({ state: 'away', until })
+// Keep the old wire/storage fields so the prior deployment can read this row.
+export function checkpoint(s, alarmAt) {
+  const { clock, players, ...room } = s
+  return {
+    ...room,
+    alarmAt,
+    last: clock.kind === 'last' ? clock.id : null,
+    deadline: clock.kind === 'last' ? clock.deadline : null,
+    groupClock: clock.kind === 'group' ? { game: s.game, round: s.round, clock } : null,
+    players: players.map(({ connection, ...p }) => ({ ...p, offline: connection.until || 0 })),
+  }
+}
+export function upgradeRoom(s) {
+  delete s.nextGameAt
+  delete s.alarmAt
+  const group = s.groupClock
+  s.clock = s.deadline
+    ? { kind: 'last', id: s.last, deadline: s.deadline }
+    : s.stage === 'playing' && group?.game === s.game && group.round === s.round
+      ? group.clock
+      : stopped()
+  delete s.groupClock
+  delete s.last
+  delete s.deadline
+  for (const p of s.players) {
+    p.connection ??= p.offline ? away(p.offline) : online()
+    delete p.offline
+  }
+  return s
+}
+// Mark the whole batch before advancing. Otherwise a wake after the deadline
+// can charge a timeout to another seat that has also disconnected.
+export function disconnectSeats(s, players, now) {
+  for (const p of players) if (!isAway(p)) p.connection = away(now + seatGrace)
+  advance(s, now)
+}
+export function disconnect(s, p, now) {
+  disconnectSeats(s, [p], now)
+}
+const needsGuess = (s, p) => canGuess(turnState(s, p, solved(s, p)))
+const missing = (s) => s.players.filter((p) => needsGuess(s, p))
+
+export function timeoutHelp(s, p) {
+  // Only revealed solves count. A pending guess should give nothing away.
+  const others = s.players.filter((other) => other !== p)
+  const finished = others.filter((other) => solved(s, other)).length
+  const behind = Math.min(1, (s.round - p.words.length) / 3)
+  return Math.max(behind, finished / Math.max(1, others.length))
+}
+export const host = (s) => s.players.find((p) => !isAway(p))
+export function join(s, token, name, now, prefill) {
+  const existing = s.players.find((p) => p.token === token)
+  // Older tabs omit this preference. Keep any explicit choice on reconnect.
+  if (existing) {
+    existing.connection = online()
+    if (typeof prefill === 'boolean') existing.prefill = prefill
+    return existing
+  }
+  if (s.players.length >= 11) throw Error('This room is full.')
+  name = typeof name === 'string' ? name.trim().replace(/\s+/g, ' ') : ''
+  if (!/^[\p{L}\p{N} ._’'-]{1,14}$/u.test(name))
+    throw Error('Use 1–14 letters or numbers for your name.')
+  if (s.players.some((p) => p.name.toLowerCase() === name.toLowerCase()))
+    throw Error('That name is taken.')
+  const player = {
+    token,
+    id: crypto.randomUUID(),
+    name,
+    words: [],
+    pending: '',
+    auto: -1,
+    connection: online(),
+    prefill: prefill !== false,
+  }
+  s.players.push(player)
+  if (s.stage === 'lobby') startGame(s)
+  else if (s.stage === 'playing' && player.prefill && s.previous) submit(s, player, s.previous, now)
+  return player
+}
+function startGame(s) {
+  s.previous = s.answer || ''
+  do {
+    s.answer = pick(answers)
+  } while (s.answer === s.previous)
+  s.stage = 'playing'
+  s.game++
+  s.round = 0
+  s.clock = stopped()
+  for (const p of s.players) {
+    p.words = []
+    p.pending = p.prefill === false ? '' : s.previous
+    p.auto = -1
+  }
+}
+// Reveal guesses for completed rounds immediately. Only the live row waits
+// for everyone else to submit.
+function submit(s, p, word, now) {
+  if (p.words.length < s.round) p.words.push(word)
+  else p.pending = word
+  // Ordinary activity restarts the quiet period. An already visible group
+  // countdown stays fixed for the other players until this row resolves.
+  if (clockPhase(s.clock, now) !== 'group') s.clock = stopped()
+}
+
+function updateClock(s, left, now) {
+  if (!s.seconds || s.players.length < 2 || !left.some((p) => !isAway(p))) {
+    s.clock = stopped()
+    return
+  }
+  const duration = s.seconds * 1000
+  if (clockPhase(s.clock, now) === 'group') return
+  if (left.length === 1) {
+    if (s.clock.kind !== 'last' || s.clock.id !== left[0].id)
+      s.clock = { kind: 'last', id: left[0].id, deadline: now + duration }
+  } else if (s.clock.kind !== 'group') {
+    const startsAt = now + quietPeriod
+    s.clock = { kind: 'group', startsAt, deadline: startsAt + duration }
+  }
+}
+
+export function advance(s, now) {
+  s.players = s.players.filter((p) => !isAway(p) || p.connection.until > now)
+  if (s.stage !== 'playing' || !s.players.length) return
+  let left = missing(s)
+  const clock = s.clock
+  if (clockPhase(clock, now) === 'expired') {
+    for (const p of left) {
+      if (isAway(p) || (clock.kind === 'last' && clock.id !== p.id)) continue
+      p.auto = p.words.length
+      submit(s, p, timeoutWord(p.words, s.answer, dictionary, timeoutHelp(s, p)), now)
+    }
+    s.clock = stopped()
+    left = missing(s)
+  }
+  if (!left.length) {
+    // When the last unsolved player leaves, no new row was played.
+    const submitted = s.players.filter((p) => p.pending)
+    for (const p of submitted) {
+      p.words.push(p.pending)
+      p.pending = ''
+    }
+    if (submitted.length) s.round++
+    s.clock = stopped()
+    left = missing(s)
+    if (s.round === 6 || !left.length) {
+      finishGame(s)
+      return
+    }
+  }
+  updateClock(s, left, now)
+}
+export function act(s, p, m, now) {
+  if (!p || isAway(p)) throw Error('Reconnect to the room.')
+  if (m.type === 'leave') s.players = s.players.filter((a) => a !== p)
+  else if (m.type === 'kick') {
+    if (!s.players.some((a) => a.id === m.id && isAway(a))) throw Error('Player is already back.')
+    s.players = s.players.filter((a) => a.id !== m.id)
+  } else if (m.type === 'prefill') {
+    p.prefill = m.enabled === true
+  } else if (m.type === 'timer') {
+    if (host(s) !== p || !timerOptions.includes(m.seconds))
+      throw Error('Only the host can set the timer.')
+    if (s.seconds !== m.seconds) {
+      s.seconds = m.seconds
+      s.clock = stopped()
+    }
+  } else if (m.type === 'start') {
+    if (s.stage !== 'over' || (m.game !== undefined && m.game !== s.game))
+      throw Error('Game already started.')
+    startGame(s)
+  } else if (m.type === 'guess') {
+    if (!needsGuess(s, p) || s.game !== m.game || p.words.length !== m.round)
+      throw Error('Guess already resolved.')
+    if (!dictionary.has(m.word)) throw Error('Word not in list')
+    if (m.hard) {
+      const error = clueError(p.words, m.word, s.answer)
+      if (error) throw Error(error)
+    }
+    submit(s, p, m.word, now)
+  } else throw Error('Unknown action')
+  advance(s, now)
+}
+// A confirmed hit is green immediately in its owner's view. The shared
+// row stays buffered until everyone submits, just like any other guess.
+function playerView(s, p, me, canSeeWords) {
+  const visible = p === me || canSeeWords
+  const hit = p === me && p.pending === s.answer
+  const words = hit ? [...p.words, p.pending] : p.words
+  return {
+    name: p.name,
+    id: p.id,
+    offline: isAway(p) ? p.connection.until : 0,
+    offlineSince: isAway(p) ? p.connection.until - seatGrace : undefined,
+    rows: words.map((w) => score(w, s.answer)),
+    solved: hit || solved(s, p),
+    words: visible ? words : undefined,
+    pending: hit ? '' : visible ? p.pending : Boolean(p.pending),
+    auto: p.auto,
+  }
+}
+
+export function view(s, me, now) {
+  const canSeeWords = s.stage === 'over' || solved(s, me) || me.pending === s.answer
+  return {
+    room: s.room,
+    stage: s.stage,
+    game: s.game,
+    round: s.round,
+    serverNow: now,
+    seconds: s.seconds,
+    previous: s.previous,
+    answer: s.stage === 'over' ? s.answer : undefined,
+    standings: s.stage === 'over' ? s.standings : undefined,
+    host: host(s)?.id,
+    clock: s.clock,
+    deadline: s.clock.kind === 'last' ? s.clock.deadline : null,
+    players: [me, ...s.players.filter((a) => a !== me)].map((p) =>
+      playerView(s, p, me, canSeeWords)
+    ),
+  }
+}

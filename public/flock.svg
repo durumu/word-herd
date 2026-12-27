@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 102">
+  <defs>
+    <g id="sheep">
+      <path d="M21 58v17m12-17v17m31-17v17m12-17v17" stroke="#adb9ca" stroke-width="7" stroke-linecap="round"/>
+      <path fill="currentColor" d="M14 33C-2 12 22 2 32 9C39-3 56-2 62 9C79-1 94 16 84 30C102 37 93 63 78 60C74 75 52 74 47 65C28 78 19 68 19 61C-1 65-6 40 14 33"/>
+      <path fill="#161a22" d="M37 30Q9 13 15 31Q23 42 34 37C31 68 66 68 63 37Q77 42 82 29Q84 15 59 30Z"/>
+      <path fill="currentColor" d="M31 28Q34 17 47 21Q65 17 65 28Q64 37 54 32Q48 40 41 32Q30 36 31 28"/>
+      <path d="M42 40v3m12-3v3" stroke="white" stroke-linecap="round" stroke-width="3.7"/>
+      <path d="M45 50q3 4 6 0" fill="none" stroke="#ffd5b8" stroke-width="2.5" stroke-linecap="round"/>
+    </g>
+  </defs>
+  <ellipse cx="150" cy="91" rx="128" ry="5" fill="#252b35"/>
+  <use href="#sheep" x="44" y="38" transform="rotate(-9 65 57) scale(.81)" color="#ffec80"/>
+  <use href="#sheep" x="247" y="34" transform="rotate(8 227 58) scale(.8)" color="#63dfa1"/>
+  <use href="#sheep" transform="translate(96 5) scale(1.12)" color="#f5f7fc"/>
+</svg>

@@ -1,0 +1,23 @@
+{
+  "name": "word-herd",
+  "main": "server/worker.mjs",
+  "compatibility_date": "2026-05-01",
+  "workers_dev": false,
+  "routes": [
+    { "pattern": "presley.dev/*", "zone_name": "presley.dev" },
+    { "pattern": "www.presley.dev/*", "zone_name": "presley.dev" },
+  ],
+  "build": { "command": "npm run build:client", "watch_dir": ["client", "shared"] },
+  "observability": {
+    "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": false },
+  },
+  "vars": { "ROOM_STORAGE": "buffered" },
+  "version_metadata": { "binding": "VERSION" },
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+  },
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "HerdRoom" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["HerdRoom"] }],
+}

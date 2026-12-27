@@ -1,0 +1,21 @@
+.wrangler/
+node_modules/
+.dev.vars*
+.env*
+.DS_Store
+.npmrc
+*.log
+coverage/
+dist/
+.wrangler-*
+/ROLLBACK.local.md
+
+# Local design experiments and exported screenshots
+/WordleOff.html
+/layouts/
+/renders/
+
+# Built by Wrangler and Playwright
+/public/main.mjs
+/test-results/
+/playwright-report/

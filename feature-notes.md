@@ -1,0 +1,33 @@
+# Word Herd game rules
+
+## Last player
+
+New rooms default to 60 seconds. A timeout spends one guess on an unused legal word and never selects the answer. Prefer guesses consistent with prior feedback. If the answer is the only consistent option, minimize conflicts. Break ties randomly.
+
+Use the greater of the fraction of opponents who have solved and the number of rounds behind divided by three, capped at one. Timeout assistance counts only solves revealed to the group. At zero assistance, target no new hits 60% of the time and one new yellow 40% of the time. At full assistance, target one new green 50% of the time, two new yellows 25%, and one new yellow 25%. Interpolate between these rates. Prefer testing at most three previously untried letters. These are preferences, since the dictionary and prior clues can rule out a target.
+
+## Disconnections
+
+Hold disconnected seats for 30 minutes. Disconnected boards show the time away and a **Remove?** button anyone can use. Pause the last-player timer while that player is disconnected.
+
+## Word lists
+
+The two lists in `data/` are the source for `server/words.mjs`. Draw a random target from the 2,315 answers for each game. Accept guesses from the union of the 10,638 extra guesses and the answers. The two files have no entries in common, giving 12,953 distinct legal guesses.
+
+## Consecutive games
+
+Start on first join. At the end of every game, reveal all guesses to everyone until someone taps Next game. Any connected player can start that rematch in the same room. Players with “Start with the last answer” enabled automatically submit the previous answer as their first guess.
+
+## Shared countdown
+
+If multiple players still need to submit, start a shared countdown after 120 seconds without an accepted guess. A submission before the countdown restarts the quiet period. Once visible, the shared deadline stays fixed. Each online player still missing a guess at zero spends one guess. The usual last-player countdown starts immediately when only one player remains. Both use the configured duration, defaulting to 60 seconds. Off disables both, and solo play is untimed.
+
+## Presence and turns
+
+The browser goes from idle through connecting and joining to online only after the first room snapshot. Transport loss enters retrying, page hide suspends the socket, and restoration opens a fresh one. Intentional departure and terminal errors stop retries. A seat is online while any tab is connected. The last disconnect makes it away. Rejoining restores the seat until expiry or removal.
+
+A confirmed solver can inspect other boards, including pending words, while only scored rows get colors. Tap another board to enlarge it, then tap the center or your own miniature to restore your board. Results unlock inspection for everyone. See formal/README.md for verification scope.
+
+## Room scores
+
+A correct guess immediately turns green for the solver and unlocks board inspection. Other players see only that a guess was submitted until the group reveal. When play ends, the fewest guesses wins. Tied solvers each earn a win. If nobody solves, no win is awarded. The average uses solved games only. Scores belong to a seat, survive reconnects and rematches, and expire with the room. Leaving and rejoining as a new seat starts a new score.
