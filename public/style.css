@@ -337,6 +337,11 @@ dialog label {
   border-bottom: 1px solid var(--line, #383e49);
   cursor: pointer;
 }
+@media (max-height: 740px) {
+  #settings label {
+    padding-block: 9px;
+  }
+}
 dialog small {
   display: block;
   font-size: 0.875rem;
@@ -384,6 +389,7 @@ dialog input[type='checkbox']:checked::before {
   background-position: right 12px center;
   background-size: 12px 8px;
 }
+#settings input:disabled,
 #settings select:disabled {
   opacity: 0.65;
   cursor: default;
