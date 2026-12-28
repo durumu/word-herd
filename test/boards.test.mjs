@@ -85,6 +85,18 @@ test('earned medals stay with their players on crowded phone boards and during i
   assert.doesNotMatch(render(390, 664, { ...state, standings: [] }).svg, /[🥇🥈🥉]/u)
 })
 
+test('solve badges pair each guess count with its emoji', async () => {
+  const { solveBadge } = await import('../client/effects.mjs')
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map(solveBadge), [
+    'IN 1! 🤯',
+    'IN 2! 🔥',
+    'IN 3! 🎯',
+    'IN 4! 😎',
+    'IN 5! 😅',
+    'IN 6! 😮‍💨',
+  ])
+})
+
 test('one tie announcement names the other winners from the viewer’s perspective', async () => {
   const { tieMessage } = await import('../client/effects.mjs')
   const [a, b, c, d] = ['Blue', 'Mint', 'Gold', 'Sage'].map((name) => ({ id: name, name }))

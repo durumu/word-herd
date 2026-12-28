@@ -25,6 +25,8 @@ export function tieMessage(winners, me) {
 }
 
 const tieBanner = Symbol('tie')
+const solveEmoji = ['🤯', '🔥', '🎯', '😎', '😅', '😮‍💨']
+export const solveBadge = (count) => `IN ${count}! ${solveEmoji[count - 1]}`
 
 // Keep effects separate from the SVG, which is repainted on every timer tick.
 // Follow the player if a viewer switches boards during the animation.
@@ -60,7 +62,7 @@ export class BoardEffects {
     const node = document.createElement('span')
     node.className = emoji ? 'reaction' : 'got-it'
     const count = player.rows.length
-    node.textContent = emoji || `IN ${count}!`
+    node.textContent = emoji || solveBadge(count)
     node.setAttribute(
       'aria-label',
       player.name +

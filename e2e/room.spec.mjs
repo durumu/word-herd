@@ -251,7 +251,7 @@ test('a confirmed solve celebrates once, reactions follow the sender and reconne
   await button(page, 'View board for Mint').tap()
   Object.assign(players[1], { solved: true, words: ['STONE', 'CRANE'], rows: ['nnngg', 'ggggg'] })
   snapshot()
-  await expect(page.locator('.got-it')).toHaveText('IN 2!')
+  await expect(page.locator('.got-it')).toHaveText('IN 2! 🔥')
   await expect(page.locator('.got-it')).toHaveAttribute('aria-label', 'Mint solved in 2 guesses!')
   await button(page, 'React').tap()
   await button(page, 'Applause').tap()
@@ -272,7 +272,7 @@ test('a confirmed solve celebrates once, reactions follow the sender and reconne
   })
   const result = { stage: 'over', round: 3, answer: 'CRANE', photoFinish: { count: 2, guesses: 2 } }
   snapshot(result)
-  await expect(page.locator('.got-it')).toHaveText('IN 3!')
+  await expect(page.locator('.got-it')).toHaveText('IN 3! 🎯')
   await expect(page.locator('.tie')).toHaveText('Tied with Mint')
   await expect(page.locator('#game')).not.toContainText('Photo finish')
   await expect(page.locator('.tie')).toHaveCount(0)
@@ -282,10 +282,18 @@ test('a confirmed solve celebrates once, reactions follow the sender and reconne
   expect(await page.evaluate(() => window.buzzes)).toBe(1)
 })
 
-test('installed iPhone layout clears the status bar and home indicator', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
+test('installed iPhone layout keeps a solid top edge and fits eleven players', async ({ page }) => {
+  const players = Array.from({ length: 11 }, (_, i) => ({
+    id: String(i),
+    name: 'Player ' + i,
+    words: [],
+    rows: [],
+    pending: '',
+    solved: false,
+  }))
+  let snapshot
   await page.routeWebSocket('**/api/room/HERD', (ws) => {
-    ws.onMessage(() =>
+    snapshot = () =>
       ws.send(
         JSON.stringify({
           game: 1,
@@ -294,31 +302,62 @@ test('installed iPhone layout clears the status bar and home indicator', async (
           stage: 'playing',
           seconds: 60,
           serverNow: Date.now(),
-          players: Array.from({ length: 7 }, (_, i) => ({
-            id: String(i),
-            name: 'Player ' + i,
-            words: [],
-            rows: [],
-            pending: '',
-            solved: false,
-          })),
+          players,
         })
       )
-    )
+    ws.onMessage(snapshot)
   })
   await page.goto('/wordherd/j/herd')
-  // Simulate the installed app's safe area in a browser tab.
-  await page.addStyleTag({
-    content: '.word-herd { --app-top: 47px; } body { padding-bottom: 34px; }',
+  const edge = page.locator('.status-edge')
+  await expect(edge).toBeHidden()
+  // Enable the real standalone stylesheet in this browser tab.
+  await page.evaluate(() => {
+    const sheet = document.querySelector('link[rel="stylesheet"]').sheet
+    const rule = [...sheet.cssRules].find((r) =>
+      r.media?.mediaText.includes('display-mode: standalone')
+    )
+    rule.media.mediaText = 'screen'
   })
   await page.locator('#name').fill('Player 0')
   await button(page, 'Join').tap()
   await expect(button(page, 'Settings')).toBeVisible()
-  const header = await button(page, 'Settings').boundingBox()
-  const key = await button(page, 'Enter').boundingBox()
-  expect(header.y).toBeGreaterThanOrEqual(79)
-  expect(key.y + key.height).toBeLessThanOrEqual(844 - 34)
-  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(844)
+  for (const [height, inset, expected] of [
+    [844, 47, 79],
+    [797, 0, 12],
+  ]) {
+    await page.setViewportSize({ width: 390, height })
+    await page.evaluate((top) => {
+      document.documentElement.style.setProperty('--app-top', top + 'px')
+      document.body.style.paddingBottom = '34px'
+    }, inset)
+    await expect(edge).toHaveCSS('position', 'fixed')
+    expect(await edge.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: expected })
+    await expect(edge).toHaveCSS(
+      'background-color',
+      await page.locator('body').evaluate((el) => getComputedStyle(el).backgroundColor)
+    )
+    await expect.poll(async () => (await button(page, 'Settings').boundingBox()).y).toBe(expected)
+    await expect
+      .poll(async () => {
+        const key = await button(page, 'Enter').boundingBox()
+        return key.y + key.height
+      })
+      .toBeLessThanOrEqual(height - 34)
+    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(height)
+  }
   await button(page, 'Scoreboard').tap()
   await expect(page.locator('#scores')).toBeVisible()
+  await page.locator('#scores').press('Escape')
+  for (const player of players.slice(1)) Object.assign(player, { solved: true, rows: ['ggggg'] })
+  snapshot()
+  const badges = page.locator('.got-it')
+  await expect(badges).toHaveCount(10)
+  expect(
+    await badges.evaluateAll((nodes) =>
+      nodes.every((node) => {
+        const { left, right } = node.getBoundingClientRect()
+        return left >= 0 && right <= innerWidth
+      })
+    )
+  ).toBe(true)
 })
