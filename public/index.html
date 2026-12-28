@@ -65,7 +65,10 @@
       <p role="alert" id="error"></p>
     </section>
     <main id="game" aria-label="Word Herd" hidden>
-      <svg aria-hidden="true"></svg>
+      <svg id="board" aria-hidden="true">
+        <g id="board-art"></g>
+        <use class="sheep-mark" href="/wordherd/flock.svg#sheep" color="#63dfa1"></use>
+      </svg>
       <div class="sr" id="summary"></div>
       <div id="effects" role="status"></div>
       <div id="controls"></div>

@@ -283,6 +283,8 @@ test('inactivity countdown appears with a minute remaining without a room messag
     await expect(guest.locator('#seconds')).toHaveValue('60')
     await button(page, 'Done').tap()
     await button(guest, 'Done').click()
+    const sheep = await page.locator('.sheep-mark').elementHandle()
+    await expect(page.locator('.sheep-mark')).toBeVisible()
     await guess(page, 'AAHED')
     await guest.keyboard.type('AALII')
     await button(guest, 'Enter').click()
@@ -290,6 +292,10 @@ test('inactivity countdown appears with a minute remaining without a room messag
     await expect(page.locator('#timer')).toBeEmpty()
     await page.clock.fastForward(31000)
     await expect(page.locator('#timer')).toContainText(/5[0-9] seconds left/)
+    // Check the original node after typing, a room update and a countdown tick.
+    expect(
+      await sheep.evaluate((node) => node.isConnected && node.getBoundingClientRect().width > 20)
+    ).toBe(true)
   } finally {
     await guest.close()
   }
@@ -567,6 +573,7 @@ test('desktop and split windows reflow live rooms without moving input off the m
     await page.locator('#name').fill('Blue')
     await button(page, 'Join').click()
     await expect(button(page, 'Rename Blue')).toBeVisible()
+    const sheep = await page.locator('.sheep-mark').elementHandle()
     await page.keyboard.type('BA')
     for (const [width, height, count] of [
       [1440, 900, 3],
@@ -592,9 +599,7 @@ test('desktop and split windows reflow live rooms without moving input off the m
       expect(enter.y + enter.height).toBeLessThanOrEqual(height)
       await expect(page.locator('#live')).toContainText('Current guess B A')
     }
-    await expect
-      .poll(async () => (await page.locator('.sheep-mark').boundingBox())?.width ?? 0)
-      .toBeGreaterThan(28)
+    await expect.poll(async () => (await sheep.boundingBox())?.width ?? 0).toBeGreaterThan(28)
     expect(await page.evaluate(() => matchMedia('(hover: hover)').matches)).toBe(true)
     const transparent = 'rgba(0, 0, 0, 0)'
     const copy = button(page, 'Copy invitation link for HERD')

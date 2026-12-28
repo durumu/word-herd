@@ -108,16 +108,9 @@ export function render(w, h, state, now = Date.now()) {
   const inset = desktop ? Math.round(w * 0.028) : 12
   const titleSize = desktop ? 24 : Math.min(21, w * 0.053)
   const cy = head / 2
-  // The logo and the view picker stay at the edges as the screen widens.
-  // Use the green sheep from the home screen and favicon.
   const scale = desktop ? 0.38 : 0.3
-  svg +=
-    group(
-      inset,
-      cy - 39 * scale,
-      scale,
-      '<use class="sheep-mark" href="/wordherd/flock.svg#sheep" color="#63dfa1"/>'
-    ) + label(inset + (desktop ? 44 : 34), cy, 'Word Herd', titleSize, white, 800, 'start', -0.7)
+  const sheepTransform = `translate(${inset} ${cy - 39 * scale}) scale(${scale})`
+  svg += label(inset + (desktop ? 44 : 34), cy, 'Word Herd', titleSize, white, 800, 'start', -0.7)
   const roomX = desktop ? w / 2 : w * 0.553,
     roomSize = Math.min(16, w * 0.041)
   if (desktop) svg += rect(roomX - 55, cy - 19, 110, 38, 12, 'var(--button, #252a32)')
@@ -442,5 +435,15 @@ export function render(w, h, state, now = Date.now()) {
       x += unit * size
     })
   })
-  return { svg, controls, stats, descriptions, message, remaining, waiting, subline }
+  return {
+    svg,
+    sheepTransform,
+    controls,
+    stats,
+    descriptions,
+    message,
+    remaining,
+    waiting,
+    subline,
+  }
 }

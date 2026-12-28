@@ -10,6 +10,8 @@ import { timerOptions, inactivityOptions, defaultIdleSeconds } from '../shared/t
 
 const $ = (id) => document.getElementById(id),
   game = $('game'),
+  board = $('board'),
+  sheep = board.querySelector('.sheep-mark'),
   dialog = $('settings'),
   scores = $('scores')
 const rename = $('rename'),
@@ -208,7 +210,7 @@ function paint() {
   const w = game.clientWidth,
     h = game.clientHeight
   const draft = input.draft
-  // Repainting replaces the SVG. Resume the pulse instead of replaying it.
+  // Repainting replaces the tiles. Resume the pulse instead of replaying it.
   const elapsed = miss && performance.now() - miss.start
   const pulse = miss && elapsed < miss.duration ? { ...miss, elapsed } : null
   const t = now()
@@ -225,9 +227,14 @@ function paint() {
     if (picker.open) picker.close()
     closeRename()
   }
-  const svg = game.querySelector('svg')
-  svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h)
-  svg.innerHTML = art.svg
+  // Recreating an external SVG <use> can leave it blank for a frame.
+  // Keep the sheep mounted and reposition it only when the board resizes.
+  const viewBox = `0 0 ${w} ${h}`
+  if (board.getAttribute('viewBox') !== viewBox) {
+    board.setAttribute('viewBox', viewBox)
+    sheep.setAttribute('transform', art.sheepTransform)
+  }
+  $('board-art').innerHTML = art.svg
   const active = new Set()
   for (const { action, name, x, y, width, height, labeled } of art.controls) {
     active.add(action)
@@ -422,7 +429,8 @@ function receive(msg, first) {
   $('seconds').value = String(data.seconds)
   $('idleSeconds').value = String(data.idleSeconds ?? (data.seconds ? defaultIdleSeconds : 0))
   $('seconds').disabled = $('idleSeconds').disabled = !amHost()
-  document.title = 'Word Herd · ' + code
+  const title = 'Word Herd · ' + code
+  if (document.title !== title) document.title = title
   if (location.protocol !== 'file:' && location.pathname !== path(code))
     history.replaceState(null, '', path(code))
   show('game')
