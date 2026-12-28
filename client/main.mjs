@@ -1,6 +1,6 @@
 import { setupNotifications } from './notifications.mjs'
 import { createElement, Trophy, Settings, SmilePlus } from 'lucide'
-import { BoardEffects, newlySolved, tiedWinners } from './effects.mjs'
+import { BoardEffects, newlySolved, gameWinners } from './effects.mjs'
 import { reactions } from '../shared/reactions.mjs'
 import { showScores } from './scoreboard.mjs'
 import confetti from 'canvas-confetti'
@@ -422,12 +422,12 @@ function receive(msg, first) {
     name = $('name').value = me.name
   }
   const solved = newlySolved(data, msg)
-  const tied = tiedWinners(data, msg)
+  const winners = gameWinners(data, msg)
   for (const player of solved) {
-    if (player !== me && !tied.includes(player)) effects.show(player)
+    if (player !== me && !winners.includes(player)) effects.show(player)
   }
-  if (tied.length) effects.showTie(tied, me)
-  const won = solved.includes(me)
+  if (winners.length) effects.showWinners(winners, me)
+  const justSolved = solved.includes(me)
   // The Worker sends totals at join, rename and game completion, not on each guess.
   msg.standings ??= data?.standings ?? []
   data = msg
@@ -449,7 +449,7 @@ function receive(msg, first) {
     history.replaceState(null, '', path(code))
   show('game')
   paint()
-  if (won) celebrate()
+  if (justSolved) celebrate()
 }
 function connect(resume) {
   connection?.stop()

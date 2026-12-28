@@ -8,25 +8,27 @@ export function newlySolved(before, after) {
   )
 }
 
-// Celebrate all tied winners together, including anyone who solved earlier.
-export function tiedWinners(before, after) {
-  if (
-    before?.game !== after.game ||
-    before.stage !== 'playing' ||
-    after.stage !== 'over' ||
-    !after.photoFinish
-  )
-    return []
-  return after.players.filter((p) => p.solved && p.rows.length === after.photoFinish.guesses)
+// A solve can happen long before the last player finishes. Announce the
+// result just once, when this game transitions from playing to over.
+export function gameWinners(before, after) {
+  if (before?.game !== after.game || before.stage !== 'playing' || after.stage !== 'over') return []
+  const solved = after.players.filter((p) => p.solved)
+  const best = Math.min(...solved.map((p) => p.rows.length))
+  // Each viewer comes first in their own board list. Use the shared
+  // standings order so everyone sees the same names in the same order.
+  const order = (after.standings ?? []).map((p) => p.id)
+  return solved
+    .filter((p) => p.rows.length === best)
+    .sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
 }
 
-export function tieMessage(winners, me) {
-  const others = winners.filter((p) => p.id !== me.id).map((p) => p.name)
-  const names = new Intl.ListFormat('en-US').format(others)
-  return others.length < winners.length ? 'Tied with ' + names : names + ' tied for first'
+export function winnerMessage(winners, me) {
+  if (winners.length === 1 && winners[0].id === me.id) return '🏆 You won!'
+  const names = new Intl.ListFormat('en-US').format(winners.map((p) => p.name))
+  return '🏆 ' + names + ' won!'
 }
 
-const tieBanner = Symbol('tie')
+const winnerBanner = Symbol('winners')
 const clueToast = Symbol('clue')
 const timerWarning = Symbol('timer')
 const solveEmoji = ['🤯', '🔥', '🎯', '😎', '😅', '😮‍💨']
@@ -87,11 +89,11 @@ export class BoardEffects {
   clearClue() {
     this.remove(clueToast)
   }
-  showTie(winners, me) {
+  showWinners(winners, me) {
     const node = document.createElement('span')
-    node.className = 'tie'
-    node.textContent = tieMessage(winners, me)
-    this.add(tieBanner, node, 2500 + winners.length * 300)
+    node.className = 'winner-banner'
+    node.textContent = winnerMessage(winners, me)
+    this.add(winnerBanner, node, 2500 + winners.length * 300)
   }
   show(player, { emoji } = {}) {
     const node = document.createElement('span')
@@ -107,7 +109,7 @@ export class BoardEffects {
   }
   place(stats) {
     for (const [id, { node }] of this.active) {
-      if (id === tieBanner) continue
+      if (id === winnerBanner) continue
       if (id === clueToast || id === timerWarning) {
         const { x, y, bw, nameH } = stats[0]
         node.style.left = x + bw / 2 + 'px'

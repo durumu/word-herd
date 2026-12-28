@@ -446,13 +446,33 @@ test('a confirmed solve celebrates once, reactions follow the sender and reconne
   const result = { stage: 'over', round: 3, answer: 'CRANE', photoFinish: { count: 2, guesses: 2 } }
   snapshot(result)
   await expect(page.locator('.got-it')).toHaveText('IN 3! 🎯')
-  await expect(page.locator('.tie')).toHaveText('Tied with Mint')
+  await expect(page.locator('.winner-banner')).toHaveText('🏆 Blue and Mint won!')
   await expect(page.locator('#game')).not.toContainText('Photo finish')
-  await expect(page.locator('.tie')).toHaveCount(0)
+  await expect(page.locator('.winner-banner')).toHaveCount(0)
   snapshot(result)
   await button(page, 'Leaderboard').tap()
-  await expect(page.locator('.tie')).toHaveCount(0)
+  await expect(page.locator('.winner-banner')).toHaveCount(0)
   expect(await page.evaluate(() => window.buzzes)).toBe(1)
+  await button(page, 'Done').tap()
+
+  // The winner solved before the final player, so this must work even
+  // when the winner's own board doesn't change on the last update.
+  for (const [game, winner, text] of [
+    [2, 0, '🏆 You won!'],
+    [3, 1, '🏆 Mint won!'],
+  ]) {
+    const boards = players
+      .slice(0, 2)
+      .map((p, i) =>
+        i === winner ? p : { ...p, solved: false, words: ['STONE'], rows: ['nnngg'] }
+      )
+    snapshot({ game, players: boards, round: 2 })
+    await expect(page.locator('.winner-banner')).toHaveCount(0)
+    const loser = 1 - winner
+    boards[loser] = { ...players[2], id: boards[loser].id, name: boards[loser].name }
+    snapshot({ game, players: boards, stage: 'over', round: 3, answer: 'CRANE' })
+    await expect(page.locator('.winner-banner')).toHaveText(text)
+  }
 })
 
 test('installed iPhone layout keeps a solid top edge and fits eleven players', async ({ page }) => {

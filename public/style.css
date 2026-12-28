@@ -580,13 +580,13 @@ button:focus {
   animation: pop-in 1.8s both;
 }
 .got-it,
-.tie {
+.winner-banner {
   font-weight: 900;
   color: #082e20;
   background: #86f3bc;
   letter-spacing: -0.035em;
 }
-#effects .tie {
+#effects .winner-banner {
   left: 50%;
   top: 33%;
   width: max-content;
