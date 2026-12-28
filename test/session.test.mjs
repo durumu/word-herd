@@ -4,7 +4,7 @@ import { RoomSession } from '../server/session.mjs'
 import { RoomConnection } from '../client/connection.mjs'
 import { render } from '../client/board.mjs'
 
-async function fixture(n = 3) {
+async function fixture(n = 3, notify) {
   const sockets = [],
     db = {
       writes: 0,
@@ -28,20 +28,22 @@ async function fixture(n = 3) {
         this.at = null
       },
     }
-  const ctx = { storage: db, getWebSockets: () => sockets }
+  const tasks = []
+  const ctx = { storage: db, getWebSockets: () => sockets, waitUntil: (task) => tasks.push(task) }
   const events = []
   const record = (event) => events.push(event)
-  let room = new RoomSession(ctx, 'buffered', record)
+  let room = new RoomSession(ctx, 'buffered', record, notify)
   await room.create('HERD', 1)
   const f = {
     events,
+    flush: () => Promise.all(tasks.splice(0)),
     sockets,
     db,
     get state() {
       return room.room
     },
     async wake(mode) {
-      room = new RoomSession(ctx, mode, record)
+      room = new RoomSession(ctx, mode, record, notify)
       await room.load()
     },
     async alarm(t) {
@@ -64,6 +66,7 @@ async function fixture(n = 3) {
         },
         send(data) {
           this.data = JSON.parse(data)
+          if (this.data.players) this.snapshot = this.data
         },
       }
       sockets.push(ws)
@@ -85,7 +88,7 @@ async function fixture(n = 3) {
     guess(ws, word, t) {
       return f.send(
         ws,
-        { type: 'guess', word, game: f.state.game, round: ws.data.players[0].words.length },
+        { type: 'guess', word, game: f.state.game, round: ws.snapshot.players[0].words.length },
         t
       )
     },
@@ -661,4 +664,74 @@ test('players can react before and after solving without exposing guesses or add
   }
   assert.equal(f.db.writes, writes)
   assert.equal(f.db.alarms, alarms)
+})
+
+const subscribe = {
+  type: 'notifications',
+  subscription: {
+    endpoint: 'https://web.push.apple.com/example',
+    keys: { p256dh: 'A'.repeat(87), auth: 'B'.repeat(22) },
+  },
+  hidden: false,
+}
+test('only a background player with a new turn gets a push, once across wakes', async () => {
+  const alerts = []
+  const f = await fixture(2, async (sub, data) => {
+    assert.deepEqual(sub, subscribe.subscription)
+    alerts.push(data)
+    return 201
+  })
+  const [a, b] = f.sockets
+  await f.send(a, subscribe)
+  assert.equal(a.data.enabled, true)
+  assert(!JSON.stringify(b.data).includes('apple.com'))
+  await f.guess(a, 'STONE')
+  await f.guess(b, 'CRATE')
+  const writes = f.db.writes
+  await f.send(a, subscribe)
+  await f.send(a, { type: 'visibility', hidden: true })
+  await f.guess(a, 'TRAIL')
+  await f.wake()
+  assert.equal(f.db.writes, writes)
+  assert.deepEqual(alerts, [])
+  await f.guess(b, 'STONE')
+  assert.equal(f.db.writes, writes + 1)
+  await f.wake()
+  await f.send(b, { type: 'rename', name: 'Blue' })
+  assert.deepEqual(alerts, [{ event: 'turn', room: 'HERD' }])
+  await f.guess(a, 'EVICT')
+  await f.guess(b, 'STONE')
+  assert.equal(alerts.length, 1)
+  await f.guess(b, 'EVICT')
+  await f.close(a, 200)
+  await f.wake()
+  await f.send(b, { type: 'start', game: 1 }, 300)
+  assert.deepEqual(alerts[1], { event: 'rematch', room: 'HERD' })
+  assert.equal(alerts.length, 2)
+})
+test('a visible second tab, unsubscribing and an expired endpoint stop alerts', async () => {
+  let sent = 0
+  const f = await fixture(2, async () => {
+    sent++
+    return 410
+  })
+  const [a, b] = f.sockets
+  await f.send(a, { ...subscribe, hidden: true })
+  const tab = await f.open(1, 120)
+  await f.guess(a, 'STONE', 150)
+  await f.guess(b, 'CRATE', 155)
+  assert.equal(sent, 0)
+  await f.close(tab, 160)
+  await f.send(a, { ...subscribe, subscription: null, hidden: true }, 165)
+  assert.equal(a.data.enabled, false)
+  await f.guess(a, 'STONE', 170)
+  await f.guess(b, 'CRATE', 175)
+  assert.equal(sent, 0)
+  await f.send(a, { ...subscribe, hidden: true }, 180)
+  await f.guess(a, 'STONE', 190)
+  await f.close(a, 195)
+  await f.guess(b, 'CRATE', 200)
+  await f.flush()
+  assert.equal(sent, 1)
+  assert.equal(f.state.players[0].push, undefined)
 })

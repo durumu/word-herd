@@ -1,3 +1,4 @@
+import { setupNotifications } from './notifications.mjs'
 import { createElement, Trophy, Settings, SmilePlus } from 'lucide'
 import { BoardEffects, newlySolved, tiedWinners } from './effects.mjs'
 import { reactions } from '../shared/reactions.mjs'
@@ -48,13 +49,19 @@ let data = null,
 const now = () => Date.now() + offset
 const base = '/wordherd'
 $('back').href = base
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register(base + '/sw.js', { scope: base }).catch(() => {
-      // A private browser session can still play without the offline page.
-    })
-  })
-}
+const registration =
+  'serviceWorker' in navigator
+    ? navigator.serviceWorker
+        .register(base + '/sw.js', { scope: base })
+        .then(() => navigator.serviceWorker.ready)
+        .catch(() => null)
+    : null
+const notifications = setupNotifications(
+  $('notifications'),
+  $('notification-note'),
+  send,
+  registration
+)
 const invited = location.pathname
   .slice(base.length)
   .match(/^\/j\/([a-z]{4})\/?$/i)?.[1]
@@ -356,6 +363,9 @@ try {
   receipt = JSON.parse(sessionStorage.getItem('herd-submitted'))
 } catch {}
 function receive(msg, first) {
+  if (msg.type === 'notifications' || msg.action === 'notifications')
+    return notifications?.acknowledge(msg)
+  if (msg.action === 'visibility') return
   if (msg.type === 'reaction') {
     if (!data || msg.game !== data.game) return
     const sender = data.players.find((p) => p.id === msg.id)
@@ -421,6 +431,7 @@ function receive(msg, first) {
   // The Worker sends totals at join, rename and game completion, not on each guess.
   msg.standings ??= data?.standings ?? []
   data = msg
+  if (first) notifications?.connected()
   if (scores.open) showScores(scores, data)
   offset = msg.serverNow - Date.now()
   if (timedOut && me.words.length > 0 && msg.stage === 'playing') {
@@ -453,6 +464,7 @@ function connect(resume) {
     join: () => ({
       type: 'join',
       reactions: true,
+      hidden: document.hidden,
       name,
       token,
       resume: !!data || resume,

@@ -1,6 +1,9 @@
 import { route } from './routes.mjs'
 import { DurableObject } from 'cloudflare:workers'
+import { deliver, generateKeys } from './push.mjs'
 import { RoomSession } from './session.mjs'
+// This internal name cannot be reached through a four-letter room route.
+const signer = (env) => env.ROOMS.getByName('word-herd-push-keys')
 const fail = (text, status = 400) => new Response(text, { status })
 
 // Link previews come from the invite URL alone, without opening the room.
@@ -61,6 +64,9 @@ export default {
     }
     if (kind === 'game') return gamePage(req, env, code)
     const room = (code) => env.ROOMS.get(env.ROOMS.idFromName(code))
+    if (req.method === 'GET' && url.pathname === '/api/push-key') {
+      return Response.json({ publicKey: await signer(env).pushPublicKey() })
+    }
     if (req.headers.get('Origin') !== url.origin) return fail('Invalid origin', 403)
     if (req.method === 'POST' && url.pathname === '/api/create') {
       for (let i = 0; i < 12; i++) {
@@ -82,9 +88,30 @@ export default {
 export class HerdRoom extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env)
-    this.session = new RoomSession(ctx, env.ROOM_STORAGE, (event) => console.log(event))
+    this.session = new RoomSession(
+      ctx,
+      env.ROOM_STORAGE,
+      (event) => console.log(event),
+      (target, data) => signer(env).sendNotification(target, data)
+    )
     ctx.blockConcurrencyWhile(() => this.session.load())
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'))
+  }
+  async #keys() {
+    if (this.keys) return this.keys
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const stored = await this.ctx.storage.get('vapid')
+      if (stored) return (this.keys = stored)
+      const keys = await generateKeys()
+      await this.ctx.storage.put('vapid', keys)
+      return (this.keys = keys)
+    })
+  }
+  async pushPublicKey() {
+    return (await this.#keys()).publicKey
+  }
+  async sendNotification(target, data) {
+    return deliver(await this.#keys(), target, data)
   }
   async fetch(req) {
     const now = Date.now()

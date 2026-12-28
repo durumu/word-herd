@@ -1,3 +1,4 @@
+import { subscription } from './push.mjs'
 import { reactions } from '../shared/reactions.mjs'
 import {
   act,
@@ -45,7 +46,8 @@ function overlay(s) {
 
 export class RoomSession {
   lastReaction = new WeakMap()
-  constructor(ctx, storageMode = 'buffered', onComplete) {
+  constructor(ctx, storageMode = 'buffered', onComplete, notify) {
+    this.notify = notify
     this.onComplete = onComplete
     this.ctx = ctx
     this.buffered = storageMode === 'buffered'
@@ -58,6 +60,7 @@ export class RoomSession {
     this.alarmAt = alarm
     if (!room) return
     this.room = upgradeRoom(room)
+    this.published = { game: room.game, round: room.round }
     this.completedGame = room.stage === 'over' ? room.game : null
     const revision = room.revision
     for (const ws of this.ctx.getWebSockets()) this.restore(ws.deserializeAttachment())
@@ -105,6 +108,7 @@ export class RoomSession {
   }
   async create(code, now) {
     this.completedGame = null
+    this.published = null
     this.room = emptyRoom(code, now)
     await this.publish(now)
   }
@@ -127,6 +131,7 @@ export class RoomSession {
     s.revision = (s.revision || 0) + 1
     const row = this.buffered && buffer ? overlay(s) : null
     const recipients = []
+    const visible = new Set()
     let copies = 0,
       failed = false
     for (const ws of sockets) {
@@ -137,10 +142,11 @@ export class RoomSession {
         ws.close(4003, 'You left the room.')
         continue
       }
+      if (ws.readyState === 1 && !auth.hidden && !isAway(me)) visible.add(me)
       if (row && !isAway(me)) {
         try {
           if (ws.readyState !== 1) throw Error('Closing')
-          ws.serializeAttachment({ token: me.token, id: me.id, reactions: auth.reactions, row })
+          ws.serializeAttachment({ ...auth, row })
           copies++
         } catch {
           failed = true
@@ -165,7 +171,25 @@ export class RoomSession {
     if (completed) this.completedGame = s.game
     const players = s.players.length
     const rounds = s.round
+    // Only reveals and rematches open a turn. Both already checkpoint the
+    // room, so hibernation and unrelated broadcasts cannot replay an alert.
+    const previous = this.published
+    this.published = { game: s.game, round: s.round }
+    const rematch = previous && s.game !== previous.game
+    const nextTurn = previous && s.round > previous.round
+    const alerts = []
+    if (this.notify && s.stage === 'playing' && (rematch || nextTurn)) {
+      for (const p of s.players) {
+        if (!p.push || visible.has(p) || p.words.includes(s.answer)) continue
+        alerts.push({
+          p,
+          target: p.push,
+          data: { room: s.room, event: rematch ? 'rematch' : 'turn' },
+        })
+      }
+    }
     await Promise.all(jobs)
+    for (const alert of alerts) this.ctx.waitUntil(this.sendAlert(alert))
     if (completed)
       this.onComplete?.({
         event: 'game_completed',
@@ -174,6 +198,17 @@ export class RoomSession {
         storageMode: this.buffered ? 'buffered' : 'durable',
       })
   }
+  async sendAlert({ p, target, data }) {
+    if (p.push !== target || !this.room?.players.includes(p)) return
+    try {
+      const status = await this.notify(target, data)
+      // Drop expired endpoints in the next checkpoint, never on a transient failure.
+      if ((status === 404 || status === 410) && p.push === target) delete p.push
+      else if (status >= 300) console.warn({ event: 'push_failed', status })
+    } catch {
+      console.warn({ event: 'push_failed' })
+    }
+  }
   joinSocket(ws, m, now) {
     const s = this.room
     if (m.type !== 'join' || typeof m.token !== 'string' || !/^[0-9a-f-]{36}$/.test(m.token))
@@ -181,7 +216,12 @@ export class RoomSession {
     if (m.resume && !s.players.some((p) => p.token === m.token))
       throw Error('Your seat expired. Join again.')
     const me = join(s, m.token, m.name, now, m.prefill)
-    ws.serializeAttachment({ token: m.token, id: me.id, reactions: m.reactions === true })
+    ws.serializeAttachment({
+      token: m.token,
+      id: me.id,
+      reactions: m.reactions === true,
+      hidden: m.hidden === true,
+    })
     advance(s, now)
     // If every socket disappeared without a close event, a returning tab
     // can replay its own receipt. It still goes through normal guess checks.
@@ -247,6 +287,23 @@ export class RoomSession {
         this.joinSocket(ws, m, now)
       } else {
         const me = seatFor(s, auth)
+        if (action === 'visibility' || action === 'notifications') {
+          if (!me || isAway(me)) throw Error('Reconnect to the room.')
+          // Visibility follows the socket, not the seat. Preserve buffered guesses.
+          if (auth.hidden !== m.hidden)
+            ws.serializeAttachment({ ...auth, hidden: m.hidden === true })
+          let changed = false
+          if (action === 'notifications') {
+            const target = subscription(m.subscription)
+            changed = JSON.stringify(me.push ?? null) !== JSON.stringify(target)
+            if (target) me.push = target
+            else delete me.push
+          }
+          if (changed || due) await this.publish(now)
+          if (action === 'notifications')
+            ws.send(JSON.stringify({ type: action, enabled: !!me.push }))
+          return
+        }
         if (action === 'reaction') {
           if (due) await this.publish(now)
           if (auth.reactions && this.room === s) this.react(me, m, now)

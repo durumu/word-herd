@@ -671,3 +671,61 @@ test('desktop and split windows reflow live rooms without moving input off the m
     await page.close()
   }
 })
+
+test('notifications require a tap and reuse a subscription after rejoining', async ({ page }) => {
+  // Use the real service worker, public key, room and sockets, with no external push provider.
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'Notification', {
+      value: {
+        get permission() {
+          return localStorage.permission || 'default'
+        },
+        async requestPermission() {
+          localStorage.prompts = Number(localStorage.prompts || 0) + 1
+          return (localStorage.permission = 'granted')
+        },
+      },
+    })
+    const sub = {
+      toJSON: () => ({
+        endpoint: 'https://web.push.apple.com/example',
+        keys: { auth: 'B'.repeat(22), p256dh: 'A'.repeat(87) },
+      }),
+      async unsubscribe() {
+        delete localStorage.subscribed
+        return true
+      },
+    }
+    Object.defineProperty(ServiceWorkerRegistration.prototype, 'pushManager', {
+      value: {
+        async getSubscription() {
+          return localStorage.subscribed ? sub : null
+        },
+        async subscribe(options) {
+          if (!options.userVisibleOnly || !options.applicationServerKey) throw Error()
+          localStorage.subscribed = 'yes'
+          return sub
+        },
+      },
+    })
+  })
+  await page.goto('/wordherd')
+  await page.locator('#name').fill('Blue')
+  await button(page, 'Create a game').tap()
+  await button(page, 'Settings').tap()
+  const toggle = page.getByRole('switch', { name: 'Notifications' })
+  await expect(toggle).not.toBeChecked()
+  expect(await page.evaluate(() => localStorage.prompts)).toBeUndefined()
+  await toggle.tap()
+  await expect(toggle).toBeEnabled()
+  await expect(toggle).toBeChecked()
+  await page.reload()
+  await button(page, 'Settings').tap()
+  await expect(toggle).toBeChecked()
+  await expect(toggle).toBeEnabled()
+  expect(await page.evaluate(() => localStorage.prompts)).toBe('1')
+  await toggle.tap()
+  await expect(toggle).toBeEnabled()
+  await expect(toggle).not.toBeChecked()
+  expect(await page.evaluate(() => localStorage.subscribed)).toBeUndefined()
+})
