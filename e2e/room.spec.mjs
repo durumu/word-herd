@@ -121,7 +121,23 @@ test('two mobile players join, reconnect, finish, and start a rematch', async ({
     await expect(guest.locator('.miss')).toHaveCount(0)
     for (let row = 1; row < 6; row++) {
       await guess(page, 'AAHED')
+      if (row === 1) {
+        await expect(guest.locator('.timer-warning')).toHaveText('1 Minute Warning')
+        await expect(page.locator('.timer-warning')).toHaveCount(0)
+        await button(page, 'Settings').tap()
+        await page.locator('#seconds').selectOption('10')
+        await expect(guest.locator('#seconds')).toHaveValue('10')
+        await button(page, 'Done').tap()
+      }
+      if (row === 2) {
+        await expect(guest.locator('.timer-warning')).toHaveText('10 Second Warning')
+        const clock = guest.locator('.clock-urgent > rect')
+        await expect(clock).toHaveCSS('animation-name', 'clock-pulse')
+        await guest.emulateMedia({ reducedMotion: 'reduce' })
+        await expect(clock).toHaveCSS('animation-name', 'none')
+      }
       await guess(guest, 'AALII')
+      await expect(guest.locator('.timer-warning')).toHaveCount(0)
     }
     for (const p of [page, guest]) {
       await expect(button(p, 'Next game')).toBeVisible()
@@ -290,8 +306,19 @@ test('inactivity countdown appears with a minute remaining without a room messag
     await button(guest, 'Enter').click()
     await expect(page.locator('#summary')).toContainText(/correct|absent|misplaced/)
     await expect(page.locator('#timer')).toBeEmpty()
+    const warning = page.locator('.timer-warning')
+    await expect(warning).toHaveCount(0)
     await page.clock.fastForward(31000)
     await expect(page.locator('#timer')).toContainText(/5[0-9] seconds left/)
+    await expect(warning).toHaveText('1 Minute Warning')
+    await expect(warning.locator('svg')).toBeVisible()
+    const banner = await warning.elementHandle()
+    await page.keyboard.type('A')
+    expect(
+      await banner.evaluate((node) => node.isConnected && node.scrollWidth <= node.clientWidth)
+    ).toBe(true)
+    await page.clock.fastForward(2500)
+    await expect(warning).toHaveCount(0)
     // Check the original node after typing, a room update and a countdown tick.
     expect(
       await sheep.evaluate((node) => node.isConnected && node.getBoundingClientRect().width > 20)

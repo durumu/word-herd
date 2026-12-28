@@ -230,6 +230,22 @@ test('everyone sees final guesses after a loss until a player starts the next ga
     assert.deepEqual(b.words, ['EVICT'])
   }
 })
+test('clock pulses only for the final ten seconds and keeps its phase while typing', () => {
+  const s = create(2)
+  guess(s, 0, 'STONE', 0)
+  guess(s, 1, 'STONE', 0)
+  guess(s, 0, 'CRATE', 0)
+  const state = view(s, s.players[1], 0)
+  const draw = (msLeft, draft = '') =>
+    render(390, 664, { ...state, draft }, state.clock.deadline - msLeft).svg
+  assert.doesNotMatch(draw(10001), /clock-urgent/)
+  assert.match(draw(10000), /clock-urgent/)
+  assert.match(draw(9550, 'A'), /--phase:-450ms/)
+  assert.match(draw(8550, 'AB'), /--phase:-450ms/)
+  assert.match(draw(1), /clock-urgent/)
+  assert.doesNotMatch(draw(0), /clock-urgent/)
+})
+
 test('phone: all tile grids fit, targets ≥24px and timer reads from the absolute deadline', () => {
   for (let i = 1; i <= 11; i++) {
     const s = create(i)

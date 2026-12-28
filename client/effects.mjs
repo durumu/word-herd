@@ -1,3 +1,5 @@
+import { Clock, createElement } from 'lucide'
+
 // A solve is a transition, not a property of the first snapshot after joining.
 export function newlySolved(before, after) {
   if (before?.game !== after.game) return []
@@ -26,6 +28,7 @@ export function tieMessage(winners, me) {
 
 const tieBanner = Symbol('tie')
 const clueToast = Symbol('clue')
+const timerWarning = Symbol('timer')
 const solveEmoji = ['🤯', '🔥', '🎯', '😎', '😅', '😮‍💨']
 export const solveBadge = (count) => `IN ${count}! ${solveEmoji[count - 1]}`
 
@@ -37,6 +40,7 @@ export class BoardEffects {
     this.container = container
   }
   clear() {
+    this.warningDeadline = null
     for (const id of this.active.keys()) this.remove(id)
   }
   remove(id) {
@@ -53,7 +57,28 @@ export class BoardEffects {
     const timer = setTimeout(() => this.remove(id), duration)
     this.active.set(id, { node, timer })
   }
+  updateTimer(deadline, remaining) {
+    if (deadline !== this.warningDeadline) {
+      this.remove(timerWarning)
+      this.warningDeadline = deadline
+      this.lastWarning = Infinity
+    }
+    if (!deadline || !remaining) return this.remove(timerWarning)
+    // Allow a delayed first tick when the silent portion of a group timer ends.
+    const threshold = remaining === 60 || remaining === 59 ? 60 : remaining === 10 ? 10 : 0
+    if (!threshold || threshold >= this.lastWarning) return
+    this.lastWarning = threshold
+    if (this.active.has(clueToast)) return
+    const node = document.createElement('span')
+    node.className = 'timer-warning'
+    node.append(
+      createElement(Clock, { 'aria-hidden': 'true' }),
+      threshold === 60 ? '1 Minute Warning' : '10 Second Warning'
+    )
+    this.add(timerWarning, node, 1800)
+  }
   showClue(message) {
+    this.remove(timerWarning)
     const node = document.createElement('span')
     node.className = 'clue-toast'
     node.textContent = message
@@ -83,11 +108,12 @@ export class BoardEffects {
   place(stats) {
     for (const [id, { node }] of this.active) {
       if (id === tieBanner) continue
-      if (id === clueToast) {
+      if (id === clueToast || id === timerWarning) {
         const { x, y, bw, nameH } = stats[0]
         node.style.left = x + bw / 2 + 'px'
         node.style.top = y + nameH / 2 + 'px'
         node.style.maxWidth = bw + 'px'
+        if (id === timerWarning) node.style.fontSize = Math.min(16, bw / 13, nameH / 2) + 'px'
         continue
       }
       const board = stats.find((b) => b.id === id)

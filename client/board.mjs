@@ -304,18 +304,32 @@ export function render(w, h, state, now = Date.now()) {
   const space = actionX - keyboardX - (timed ? 81 : 11)
   const statusSize = Math.min(desktop ? 17 : 16, (space - 18) / (message.length * 0.53))
   if (timed) {
-    const tint = remaining <= 5 ? 'var(--urgent, #ffac9e)' : warning
+    const finalSeconds = remaining > 0 && remaining <= 10
+    if (finalSeconds) {
+      // Keep the pulse synchronized across SVG replacements on typing and ticks.
+      const phase = activeDeadline(state, now) - now - remaining * 1000
+      svg += `<g class="clock-urgent" style="--phase:${phase}ms">`
+    }
+    const tint = finalSeconds ? '#fff' : warning
     svg += rect(
       keyboardX + 13,
       statusY - 14,
       61,
       28,
       9,
-      remaining <= 5 ? 'var(--urgent-bg, #422425)' : 'var(--clock-bg, #342e1e)'
+      finalSeconds ? '#b52d38' : 'var(--clock-bg, #342e1e)'
     )
     svg +=
       clock(keyboardX + 27, statusY, 7, tint) +
-      label(keyboardX + 52, statusY, remaining + 's', remaining >= 100 ? 12 : 14, tint, 700)
+      label(
+        keyboardX + 52,
+        statusY,
+        remaining + 's',
+        finalSeconds ? 18 : remaining >= 100 ? 12 : 14,
+        tint,
+        700
+      )
+    if (finalSeconds) svg += '</g>'
   }
   const god = message === 'GOD MODE'
   const subline = god && waiting

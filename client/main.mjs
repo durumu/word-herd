@@ -222,6 +222,9 @@ function paint() {
     { ...data, ...prefs, draft, pulse, notice, noticeUntil, watching, reconnecting: !online() },
     t
   )
+  const me = data.players[0]
+  const warn = online() && data.stage === 'playing' && !me.pending && !me.solved
+  effects.updateTimer(data.clock?.deadline, warn ? art.remaining : null)
   effects.place(art.stats)
   if (!online()) {
     if (picker.open) picker.close()

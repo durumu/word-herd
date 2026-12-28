@@ -542,6 +542,14 @@ button:focus {
   padding: 12px 0;
 }
 @media (prefers-reduced-motion: no-preference) {
+  .clock-urgent > rect {
+    animation: clock-pulse 1s ease-in-out var(--phase) infinite;
+  }
+  @keyframes clock-pulse {
+    50% {
+      fill: #641b29;
+    }
+  }
   .miss rect {
     animation: miss var(--duration) ease-out var(--delay);
   }
@@ -585,6 +593,25 @@ button:focus {
   text-wrap: balance;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+#game:has(.timer-warning) .my-name {
+  visibility: hidden;
+}
+#effects .timer-warning {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  width: max-content;
+  padding: 0.4em 0.75em;
+  background: #ffec80;
+  color: #161a22;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+#effects .timer-warning svg {
+  flex: none;
+  width: 1.15em;
+  height: 1.15em;
 }
 #effects .clue-toast {
   width: max-content;
