@@ -745,7 +745,7 @@ test('difficulty follows the selected opener and only manual second guesses earn
   )
   assert.equal(result.recap.best[0].bits, Math.log2(count('CRANE')))
   assert.deepEqual(result.recap.worst, [{ id: b.id, word: 'STONE', bits: 0 }])
-  assert.match(secondGuesses(result)[0], /Friend 0 · EVICT, Friend 2 · EVICT/)
+  assert.match(secondGuesses(result)[0], /Friend 0 and Friend 2 · EVICT/)
   assert.deepEqual([1, 29, 30, 87, 88, 178, 179, 377, 378].map(difficulty), [
     'Very easy',
     'Very easy',
@@ -761,7 +761,10 @@ test('difficulty follows the selected opener and only manual second guesses earn
   assert.equal(view(s, a, 11).recap, undefined)
   for (let i = 0; i < 3; i++) guess(s, i, s.answer, 12)
   assert.equal(view(s, b, 12).recap.openings[b.id], count('EVICT'))
-  assert.deepEqual(secondGuesses(view(s, b, 12)), [])
+  const sweep = view(s, b, 12)
+  assert.equal(sweep.recap.best.length, 3)
+  assert.deepEqual(sweep.recap.worst, [])
+  assert.equal(secondGuesses(sweep).length, 1)
 })
 
 test('a timeout on row two stays ineligible after another timeout, rejoin and checkpoint', () => {
@@ -788,4 +791,47 @@ test('a timeout on row two stays ineligible after another timeout, rejoin and ch
   )
   act(s, back, { type: 'start' }, 140003)
   assert.equal(back.autoSecond, false)
+})
+
+test('second-guess solves share Best even when a miss gained more bits', () => {
+  const s = create(3)
+  const [a, b, c] = s.players
+  guess(s, 0, 'ELECT')
+  guess(s, 1, 'CRANE')
+  guess(s, 2, 'FLUFF')
+  guess(s, 0, 'EVICT')
+  guess(s, 1, 'EVICT')
+  guess(s, 2, 'SLATE')
+  guess(s, 2, 'EVICT')
+  const result = view(s, c, 10)
+  const { best, worst } = result.recap
+  assert.deepEqual(
+    best.map((g) => g.id),
+    [a.id, b.id]
+  )
+  assert.deepEqual(
+    worst.map((g) => g.id),
+    [c.id]
+  )
+  assert(best[0].bits < best[1].bits)
+  assert(best[1].bits < worst[0].bits)
+  assert.equal(secondGuesses(result, true)[0], 'Best · Friend 0 and Friend 1 · EVICT 🎯')
+})
+
+test('without a row-two solve, compare manual guesses by bits and skip an all-miss tie', () => {
+  for (const tie of [true, false]) {
+    const s = create(2)
+    guess(s, 0, 'STONE')
+    guess(s, 1, 'STONE')
+    guess(s, 0, 'CLOUD')
+    guess(s, 1, tie ? 'CLOUD' : 'STONE')
+    guess(s, 0, 'EVICT')
+    guess(s, 1, 'EVICT')
+    const result = view(s, s.players[0], 10)
+    if (tie) assert.deepEqual(secondGuesses(result), [])
+    else {
+      assert.equal(result.recap.best[0].word, 'CLOUD')
+      assert.equal(result.recap.worst[0].word, 'STONE')
+    }
+  }
 })

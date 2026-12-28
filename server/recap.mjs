@@ -15,13 +15,16 @@ export function gameRecap(room) {
     if (!second || (autoSecond ?? auto >= 1)) continue
     guesses.push({ id, word: second, bits: pool.gain(second) })
   }
-  guesses.sort((a, b) => b.bits - a.bits)
-  const best = guesses[0]?.bits
-  const worst = guesses.at(-1)?.bits
-  if (best === worst) return { openings }
+  // A solve beats any amount of information, even with only one candidate left.
+  const solves = guesses.filter((g) => g.word === room.answer)
+  const misses = guesses.filter((g) => g.word !== room.answer)
+  const bits = misses.map((g) => g.bits)
+  const high = Math.max(...bits)
+  const low = Math.min(...bits)
+  if (!solves.length && (!misses.length || high === low)) return { openings }
   return {
     openings,
-    best: guesses.filter((g) => g.bits === best),
-    worst: guesses.filter((g) => g.bits === worst && g.word !== room.answer),
+    best: solves.length ? solves : misses.filter((g) => g.bits === high),
+    worst: misses.filter((g) => g.bits === low),
   }
 }

@@ -373,6 +373,7 @@ test('system colors and installation from a room invite', async ({ page }) => {
 test('a confirmed solve celebrates once, reactions follow the sender and reconnecting persists', async ({
   page,
 }) => {
+  await page.clock.install()
   const players = ['Blue', 'Mint', 'Gold'].map((name) => ({
     name,
     id: name,
@@ -491,12 +492,12 @@ test('a confirmed solve celebrates once, reactions follow the sender and reconne
   await expect(page.locator('.same-brain small')).toHaveText('Blue and Mint')
   await expect(page.locator('.big-move')).toContainText('🚀 Big Move!')
   await expect(page.locator('.big-move small')).toHaveText('Blue ▲2')
-  await expect(page.locator('.guess-awards')).toContainText('Best · Blue · CRANE +1 · 3.00 bits')
+  await expect(page.locator('.guess-awards')).toContainText('Best · Blue and Mint · CRANE 🎯')
   await expect(page.locator('.guess-awards')).toContainText('Worst · Gold · SLATE · 1.00 bits')
   await expect(page.locator('#live')).toContainText('Very easy · 8 left after STONE')
   await expect(page.locator('#board text').filter({ hasText: '🔥' })).toHaveCount(2)
   const boxes = await page
-    .locator('.game-results > div')
+    .locator('.game-results > span')
     .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()))
   for (const [i, box] of boxes.entries()) {
     expect(box.left).toBeGreaterThanOrEqual(0)
@@ -505,7 +506,10 @@ test('a confirmed solve celebrates once, reactions follow the sender and reconne
     expect(box.bottom).toBeLessThan(664)
   }
   await expect(page.locator('#game')).not.toContainText('Photo finish')
-  await expect(page.locator('.game-results')).toHaveCount(0, { timeout: 8000 })
+  await page.clock.fastForward(60000)
+  await expect(page.locator('.game-results')).toHaveCSS('opacity', '1')
+  await page.locator('.same-brain small').tap()
+  await expect(page.locator('.game-results')).toHaveCount(0)
   snapshot(result)
   await button(page, 'Leaderboard').tap()
   await expect(page.locator('.game-results')).toHaveCount(0)

@@ -18,7 +18,7 @@ For simultaneous timeouts, average the targets and aim for at most 80% of the hu
 
 The difficulty under the selected board is based on the number of answers matching the first row, including automatic openers. Very easy, easy, medium, hard and very hard are quintiles over the 2,315 × 2,314 distinct opener–answer pairs. The first four buckets end at 29, 87, 178 and 377 possibilities.
 
-Compare only manual second guesses by actual information gained from that player's first row. Share ties, skip awards without a difference and never label a solve the worst. The leaderboard shows all tied names and words until the next game.
+Every manual second-guess solve shares Best, regardless of the starting word. Rank manual misses by actual information gained from each player's first row. Skip awards if all eligible guesses are misses with equal gain. Tap the results to dismiss them locally. A new game clears them for everyone. The leaderboard shows all tied names and words until the next game.
 
 A flame marks three or more consecutive room wins, including ties. A loss or sitting out a whole game breaks the streak. Neither the awards nor difficulty change the standings.
 

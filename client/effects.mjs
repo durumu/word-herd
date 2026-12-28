@@ -69,10 +69,13 @@ export class BoardEffects {
   }
   add(id, node, duration) {
     this.remove(id)
-    node.style.animationDuration = duration + 'ms'
+    const item = { node }
+    if (duration !== undefined) {
+      node.style.animationDuration = duration + 'ms'
+      item.timer = setTimeout(() => this.remove(id), duration)
+    }
     this.container.append(node)
-    const timer = setTimeout(() => this.remove(id), duration)
-    this.active.set(id, { node, timer })
+    this.active.set(id, item)
   }
   updateTimer(deadline, remaining) {
     if (deadline !== this.warningDeadline) {
@@ -105,10 +108,13 @@ export class BoardEffects {
     this.remove(clueToast)
   }
   showResults({ winners, bigMoves, sameBrains, guesses }, me) {
-    const stack = document.createElement('div')
+    const stack = document.createElement('button')
+    stack.type = 'button'
     stack.className = 'game-results'
+    stack.title = 'Dismiss results'
+    stack.onclick = () => this.remove(resultBanner)
     function banner(kind, title, lines = []) {
-      const node = document.createElement('div')
+      const node = document.createElement('span')
       node.className = kind
       node.textContent = title
       for (const line of lines) {
@@ -126,12 +132,7 @@ export class BoardEffects {
       ])
     if (guesses.length) banner('guess-awards', 'Second guesses', guesses)
     if (!stack.childElementCount) return
-    const duration =
-      2500 +
-      guesses.length * 950 +
-      winners.length * 300 +
-      (sameBrains.length + bigMoves.length) * 650
-    this.add(resultBanner, stack, Math.min(6500, duration))
+    this.add(resultBanner, stack)
   }
   show(player, { emoji } = {}) {
     const node = document.createElement('span')

@@ -17,9 +17,14 @@ export function secondGuesses(room, compact = false) {
   for (const key of ['best', 'worst']) {
     const guesses = room.recap?.[key]
     if (!guesses?.length) continue
-    const entries = guesses.map(
-      ({ id, word }) => room.players.find((p) => p.id === id).name + ' · ' + word
-    )
+    const names = guesses.map(({ id }) => room.players.find((p) => p.id === id).name)
+    if (guesses[0].word === room.answer) {
+      lines.push(
+        'Best · ' + new Intl.ListFormat('en-US').format(names) + ' · ' + room.answer + ' 🎯'
+      )
+      continue
+    }
+    const entries = guesses.map(({ word }, i) => names[i] + ' · ' + word)
     const title = key === 'best' ? 'Best' : 'Worst'
     const detail =
       compact && entries.length > 1 ? entries[0] + ' +' + (entries.length - 1) : entries.join(', ')
