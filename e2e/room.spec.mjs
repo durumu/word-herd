@@ -225,6 +225,40 @@ test('tapping outside each dialog dismisses it without typing or leaving a focus
   await guest.close()
 })
 
+test('Enter saves the name once, then submits the preserved guess', async ({ page, browser }) => {
+  await page.goto('/wordherd')
+  await page.locator('#name').fill('Blue')
+  await button(page, 'Create a game').tap()
+  await expect(page).toHaveURL(/\/wordherd\/j\/[a-z]{4}$/)
+  const guest = await browser.newPage()
+  try {
+    await guest.goto(page.url())
+    await guest.locator('#name').fill('Gold')
+    await button(guest, 'Join').click()
+    await expect(button(guest, 'Rename Gold')).toBeVisible()
+    await guest.keyboard.type('AAHED')
+    await button(guest, 'Rename Gold').click()
+    await guest.locator('#new-name').fill('Mint')
+    await guest.keyboard.press('Enter')
+    await expect(button(guest, 'Rename Mint')).toBeVisible()
+    await expect(guest.locator('#live')).toContainText('Current guess A A H E D')
+    await guest.keyboard.press('Enter')
+    await expect(guest.locator('#live')).toContainText('Waiting for Blue')
+
+    // Clicking a game key to finish editing must not make Enter repeat that key.
+    await page.keyboard.type('AALI')
+    await button(page, 'Rename Blue').click()
+    await page.locator('#new-name').fill('Sky')
+    await button(page, 'I').click()
+    await expect(button(page, 'Rename Sky')).toBeVisible()
+    await expect(page.locator('#live')).toContainText('Current guess A A L I I')
+    await page.keyboard.press('Enter')
+    await expect(page.locator('#summary')).toContainText(/correct|absent|misplaced/)
+  } finally {
+    await guest.close()
+  }
+})
+
 test('system colors and installation from a room invite', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' })
   await page.goto('/wordherd/j/herd')

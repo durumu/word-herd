@@ -138,6 +138,7 @@ function openRename() {
 }
 function closeRename() {
   rename.hidden = true
+  nameField.blur()
   nameField.readOnly = false
   $('rename-error').textContent = ''
 }
@@ -152,6 +153,7 @@ nameField.oninput = () => {
   $('rename-error').textContent = ''
 }
 nameField.onblur = () => {
+  if (rename.hidden) return
   if (!$('rename-error').textContent) saveRename()
   closeRename()
 }
@@ -518,9 +520,13 @@ document.addEventListener('keydown', (e) => {
     e.altKey
   )
     return
-  if (e.key === 'Enter' && e.target.matches('button:focus-visible')) return
+  // Pointer clicks can leave a key focused after a rename. Only Tab navigation
+  // should route Enter to that button instead of submitting the current guess.
+  if (e.key === 'Enter' && e.target.matches('.tabbing button:focus-visible')) return
   if (['Enter', 'Backspace'].includes(e.key) || /^[a-z]$/i.test(e.key)) {
     e.preventDefault()
+    if (e.key === 'Enter' && e.repeat) return
+    document.documentElement.classList.remove('tabbing')
     press(e.key.length === 1 ? e.key.toUpperCase() : e.key)
   }
 })
