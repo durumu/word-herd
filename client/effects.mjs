@@ -22,9 +22,7 @@ export function gameResults(before, after) {
   const solved = players.filter((p) => p.solved)
   const best = Math.min(...solved.map((p) => p.rows.length))
   const winners = solved.filter((p) => p.rows.length === best)
-  const bigMoves = rankedScores(standings, []).filter(
-    (entry) => entry.movement >= 2 && players.some((p) => p.id === entry.id)
-  )
+  const bigMoves = rankedScores(standings, players).filter((entry) => entry.movement >= 2)
 
   // Only the finished snapshot exposes everyone's complete word history.
   // Never infer a match from tile colors or a shared prefix.

@@ -606,6 +606,10 @@ test('rename and rejoin keep the same score and turn without sharing a token or 
   await f.wake()
   const impostor = await f.open(3, 70, { name: 'New name' })
   assert(!impostor.data.standings.some((r) => r.id === impostor.auth.id))
+  assert.deepEqual(
+    impostor.data.standings.map((r) => r.id),
+    [b.auth.id]
+  )
   const back = await f.open(1, 75, { name: 'Returned' })
   assert.notEqual(back.auth.id, old)
   assert.equal(back.data.players[0].pending, 'CRANE')
@@ -734,4 +738,24 @@ test('a visible second tab, unsubscribing and an expired endpoint stop alerts', 
   await f.flush()
   assert.equal(sent, 1)
   assert.equal(f.state.players[0].push, undefined)
+})
+
+test('Away keeps its rank until removed, then rejoining restores the score after a wake', async () => {
+  const f = await fixture(2)
+  const [a, b] = f.sockets
+  await f.guess(a, 'EVICT', 20)
+  await f.guess(b, 'STONE', 25)
+  await f.guess(b, 'EVICT', 30)
+  await f.close(a, 40)
+  assert.equal(b.data.standings.length, 2)
+  await f.send(b, { type: 'kick', id: a.auth.id }, 16000)
+  assert.deepEqual(
+    b.data.standings.map((r) => r.id),
+    [b.auth.id]
+  )
+  assert.equal(f.state.standings.length, 2)
+  await f.wake()
+  const back = await f.open(1, 17000)
+  assert.equal(b.data.standings.length, 2)
+  assert.equal(b.data.standings.find((r) => r.id === back.auth.id).wins, 1)
 })

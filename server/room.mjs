@@ -1,3 +1,4 @@
+import { activeStandings } from '../shared/ranking.mjs'
 import { finishGame } from './standings.mjs'
 import {
   canGuess,
@@ -336,7 +337,10 @@ export function view(s, me, now, joining = false) {
     previous: s.previous,
     photoFinish: s.photoFinish,
     answer: s.stage === 'over' ? s.answer : undefined,
-    standings: joining || s.stage === 'over' ? s.standings : undefined,
+    standings:
+      (joining || s.stage === 'over') && s.standings
+        ? activeStandings(s.standings, s.players)
+        : undefined,
     host: host(s)?.id,
     clock,
     deadline: clock.kind === 'last' ? clock.deadline : null,

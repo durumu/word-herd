@@ -11,9 +11,9 @@ export function timeoutHelp(s, p) {
 
 // Room rank adjusts the hint, not the scoreboard. No history or a completely
 // tied room is neutral. The whole rank spread is half a bit.
-export function targetBits(s, player, scores = rankedScores(s.standings ?? [], [])) {
+export function targetBits(s, player, scores = rankedScores(s.standings ?? [], s.players)) {
   const rank = scores.find((row) => row.id === player.id)?.rank
-  const last = scores.at(-1)?.rank
+  const last = scores.findLast((row) => row.rank)?.rank
   const position = rank && last > 1 ? (rank - 1) / (last - 1) : 0.5
   return 0.4 + 0.5 * position + timeoutHelp(s, player)
 }
@@ -70,7 +70,7 @@ function choose(group, answer, target, ceiling, used, random) {
 }
 
 export function timeoutGuesses(s, players, random = Math.random) {
-  const scores = rankedScores(s.standings ?? [], [])
+  const scores = rankedScores(s.standings ?? [], s.players)
   const groups = new Map()
   players.forEach(({ words }, i) => {
     const key = words.join('')

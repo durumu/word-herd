@@ -23,14 +23,11 @@ test('rank by average including seven per miss, then wins, then list unranked se
 
 test('more wins break equal averages and identical records share a medal', () => {
   const totals = { played: 4, solved: 4, guesses: 16 }
-  const rows = rankedScores(
-    [
-      { ...totals, id: 'a', name: 'Ash', wins: 1 },
-      { ...totals, id: 'z', name: 'Zoe', wins: 2 },
-      { ...totals, id: 'b', name: 'Bea', wins: 2 },
-    ],
-    []
-  )
+  const rows = rankedScores([
+    { ...totals, id: 'a', name: 'Ash', wins: 1 },
+    { ...totals, id: 'z', name: 'Zoe', wins: 2 },
+    { ...totals, id: 'b', name: 'Bea', wins: 2 },
+  ])
   assert.deepEqual(
     rows.map((row) => [row.id, row.rank, medalSuffix(row.rank).trim()]),
     [
@@ -42,14 +39,11 @@ test('more wins break equal averages and identical records share a medal', () =>
 })
 
 test('more games break a tie only after average and wins match', () => {
-  const rows = rankedScores(
-    [
-      { id: 'a', name: 'Ash', played: 3, solved: 3, guesses: 12, wins: 1 },
-      { id: 'b', name: 'Bea', played: 2, solved: 2, guesses: 8, wins: 2 },
-      { id: 'z', name: 'Zoe', played: 5, solved: 4, guesses: 13, wins: 1 },
-    ],
-    []
-  )
+  const rows = rankedScores([
+    { id: 'a', name: 'Ash', played: 3, solved: 3, guesses: 12, wins: 1 },
+    { id: 'b', name: 'Bea', played: 2, solved: 2, guesses: 8, wins: 2 },
+    { id: 'z', name: 'Zoe', played: 5, solved: 4, guesses: 13, wins: 1 },
+  ])
   assert.deepEqual(
     rows.map((row) => [row.name, row.rank]),
     [
@@ -77,7 +71,8 @@ test('movement compares consecutive finishes, including shared ranks', async () 
     answer: 'EVICT',
     players: ['A', 'B'].map((id) => ({ id, name: id, words: ['EVICT'] })),
   }
-  const movement = () => rankedScores(room.standings, []).map((row) => [row.id, row.movement])
+  const movement = () =>
+    rankedScores(room.standings, room.players).map((row) => [row.id, row.movement])
   finishGame(room)
   assert.deepEqual(movement(), [
     ['A', 0],
@@ -96,4 +91,48 @@ test('movement compares consecutive finishes, including shared ranks', async () 
     ['A', 1],
     ['B', -1],
   ])
+})
+
+test('the current seats determine ranks without deleting the returning player’s score', async () => {
+  const { finishGame } = await import('../server/standings.mjs')
+  const { targetBits } = await import('../server/timeout.mjs')
+  const players = ['Gold', 'Mint', 'Blue'].map((id) => ({ id, name: id, words: ['STONE'] }))
+  const standings = players.map(({ id, name }, i) => ({
+    id,
+    name,
+    played: 1,
+    solved: 1,
+    wins: 0,
+    guesses: i + 2,
+  }))
+  const [leader, second, third] = players
+  const room = { players: [second, third], standings, answer: 'CRANE', round: 1 }
+  const rows = () => rankedScores(room.standings, room.players)
+  assert.deepEqual(
+    rows().map((r) => [r.name, r.rank]),
+    [
+      ['Mint', 1],
+      ['Blue', 2],
+    ]
+  )
+  assert.equal(targetBits(room, second), 0.4)
+  assert.equal(targetBits(room, third), 0.9)
+  assert.deepEqual(rankedScores(standings, []), [])
+  assert.equal(standings.length, 3)
+  finishGame(room)
+  assert.deepEqual(
+    rows().map((r) => r.movement),
+    [0, 0]
+  )
+  assert.equal(standings[0].played, 1)
+  room.players.push(leader)
+  assert.deepEqual(
+    rows().map((r) => [r.name, r.rank]),
+    [
+      ['Gold', 1],
+      ['Mint', 2],
+      ['Blue', 3],
+    ]
+  )
+  assert.equal(rows()[0].average, 2)
 })

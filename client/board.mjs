@@ -79,7 +79,7 @@ export function render(w, h, state, now = Date.now()) {
   // Reorder the display only. Seat zero in the server view is always us.
   const players = state.players.slice()
   const medals = new Map(
-    rankedScores(state.standings ?? [], []).map(({ id, rank }) => [id, medalSuffix(rank)])
+    rankedScores(state.standings ?? [], players).map(({ id, rank }) => [id, medalSuffix(rank)])
   )
   const selected = players.findIndex((p) => p.id === state.watching && watchable(state, p, now))
   if (selected > 0) [players[0], players[selected]] = [players[selected], me]

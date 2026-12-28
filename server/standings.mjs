@@ -5,8 +5,8 @@ import { rankedScores } from '../shared/ranking.mjs'
 export function finishGame(room) {
   room.stage = 'over'
   room.standings ??= []
-  for (const { id, rank } of rankedScores(room.standings, [])) {
-    room.standings.find((entry) => entry.id === id).previousRank = rank
+  for (const { id, rank } of rankedScores(room.standings, room.players)) {
+    if (rank) room.standings.find((entry) => entry.id === id).previousRank = rank
   }
   const results = room.players.map((player) => ({
     player,

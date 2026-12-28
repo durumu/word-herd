@@ -1,17 +1,26 @@
 // Names order tied players for display only.
 const compareRank = (a, b) => a.average - b.average || b.wins - a.wins || b.played - a.played
 
+// Scores survive departures. Only occupied seats, including temporarily
+// disconnected ones, take a place in the current room.
+export function activeStandings(standings, players) {
+  const seated = new Set(players.map((p) => p.id))
+  return standings.filter((entry) => seated.has(entry.id))
+}
+
 // Historical entries store successful guesses only. Derive the penalty so old
 // rooms and new rooms use exactly the same scoring rule.
-export function rankedScores(standings, players) {
-  const scores = standings.map(({ id, name, wins, played, solved, guesses, previousRank }) => ({
-    id,
-    name,
-    wins,
-    played,
-    previousRank,
-    average: (guesses + 7 * (played - solved)) / played,
-  }))
+export function rankedScores(standings, players = standings) {
+  const scores = activeStandings(standings, players).map(
+    ({ id, name, wins, played, solved, guesses, previousRank }) => ({
+      id,
+      name,
+      wins,
+      played,
+      previousRank,
+      average: (guesses + 7 * (played - solved)) / played,
+    })
+  )
   scores.sort((a, b) => compareRank(a, b) || a.name.localeCompare(b.name))
   let rank
   for (const [i, row] of scores.entries()) {
