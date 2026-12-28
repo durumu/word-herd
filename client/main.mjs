@@ -243,9 +243,9 @@ function paint() {
     }
     if (!buttons.has(action)) {
       const b = document.createElement('button')
+      if (action === 'copy' || action === 'rename') b.className = action + '-button'
       if (icons[action]) {
         b.className = 'icon-button'
-        b.title = name
         const face = document.createElement('span')
         face.append(createElement(icons[action], { 'aria-hidden': 'true' }))
         if (action === 'scores' || action === 'settings') {
@@ -260,7 +260,10 @@ function paint() {
       buttons.set(action, b)
     }
     const b = buttons.get(action)
-    b.classList.toggle('labeled', labeled)
+    if (icons[action]) {
+      b.classList.toggle('labeled', labeled)
+      b.title = labeled ? '' : name
+    }
     b.setAttribute('aria-label', name)
     b.disabled = inputKey(action) ? !canType() : !online() && ['rename', 'next'].includes(action)
     Object.assign(b.style, {

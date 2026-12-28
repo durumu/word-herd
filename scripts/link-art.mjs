@@ -39,6 +39,10 @@ await png(
   <g transform="translate(15 125) scale(3.9)">${art}</g>`
 )
 
+// Browser tabs use the whole square for the sheep. Keep the opaque, padded
+// icon for the installed app and iOS home screen.
+await png('favicon.png', 96, 96, `${defs}<use href="#sheep" y="9" color="#63dfa1"/>`)
+
 await png(
   'sheep.png',
   512,

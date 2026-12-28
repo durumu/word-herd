@@ -259,7 +259,7 @@ test('Enter saves the name once, then submits the preserved guess', async ({ pag
   }
 })
 
-test('host sets a separate inactivity delay and the countdown appears without a room message', async ({
+test('inactivity countdown appears with a minute remaining without a room message', async ({
   page,
   browser,
 }) => {
@@ -278,8 +278,8 @@ test('host sets a separate inactivity delay and the countdown appears without a 
     await button(page, 'Settings').tap()
     const idle = page.getByLabel('Inactivity timer')
     await expect(idle).toHaveValue('120')
-    await idle.selectOption('30')
-    await expect(guest.locator('#idleSeconds')).toHaveValue('30')
+    await idle.selectOption('90')
+    await expect(guest.locator('#idleSeconds')).toHaveValue('90')
     await expect(guest.locator('#seconds')).toHaveValue('60')
     await button(page, 'Done').tap()
     await button(guest, 'Done').click()
@@ -301,6 +301,9 @@ test('system colors and installation from a room invite', async ({ page }) => {
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(246, 248, 251)')
   await page.emulateMedia({ colorScheme: 'dark' })
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(16, 18, 22)')
+  const favicon = await page.locator('link[rel="icon"]').getAttribute('href')
+  expect(favicon).toBe('/wordherd/favicon.png')
+  expect((await page.request.get(favicon)).ok()).toBeTruthy()
   const url = await page.locator('link[rel="manifest"]').getAttribute('href')
   const manifest = await (await page.request.get(url)).json()
   expect(manifest.start_url).toBe('/wordherd')
@@ -585,9 +588,34 @@ test('desktop and split windows reflow live rooms without moving input off the m
       expect(enter.y + enter.height).toBeLessThanOrEqual(height)
       await expect(page.locator('#live')).toContainText('Current guess B A')
     }
+    await expect
+      .poll(async () => (await page.locator('.sheep-mark').boundingBox())?.width ?? 0)
+      .toBeGreaterThan(28)
+    const transparent = 'rgba(0, 0, 0, 0)'
+    const copy = button(page, 'Copy invitation link for HERD')
+    await copy.hover()
+    await expect(copy).toHaveCSS('background-color', transparent)
+    const pill = await copy.evaluate((el) => {
+      const style = getComputedStyle(el, '::after')
+      return { height: style.height, background: style.backgroundColor }
+    })
+    expect(pill.height).toBe('38px')
+    expect(pill.background).not.toBe(transparent)
+    const ownName = page.locator('.my-name text')
+    const ink = await ownName.evaluate((el) => getComputedStyle(el).fill)
+    const rename = button(page, 'Rename Blue')
+    await rename.hover()
+    await expect(rename).toHaveCSS('background-color', transparent)
+    await expect(ownName).not.toHaveCSS('fill', ink)
     for (const name of ['Leaderboard', 'Settings']) {
       const header = button(page, name)
       await expect(header.getByText(name, { exact: true })).toBeVisible()
+      await page.mouse.move(0, 0)
+      const face = header.locator(':scope > span')
+      const rest = await face.evaluate((el) => getComputedStyle(el).boxShadow)
+      await header.hover()
+      await expect(header).toHaveCSS('background-color', transparent)
+      await expect(face).not.toHaveCSS('box-shadow', rest)
       await header.click()
       await expect(page.getByRole('dialog', { name })).toBeVisible()
       await button(page, 'Done').click()

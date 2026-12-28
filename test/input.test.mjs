@@ -62,10 +62,10 @@ test('a submitted solution locks input until scored and a catch-up row accepts a
 })
 
 test('clock transitions agree at both edges of the shared countdown', () => {
-  const clock = { kind: 'group', startsAt: 120000, deadline: 180000 }
-  assert.equal(clockPhase(clock, 119999), 'quiet')
-  assert.equal(clockPhase(clock, 120000), 'group')
-  assert.equal(clockPhase(clock, 180000), 'expired')
+  const clock = { kind: 'group', startsAt: 60000, deadline: 120000 }
+  assert.equal(clockPhase(clock, 59999), 'quiet')
+  assert.equal(clockPhase(clock, 60000), 'group')
+  assert.equal(clockPhase(clock, 120000), 'expired')
 })
 
 test('instant solution keeps its own receipt through reconnect until the group reveal', () => {

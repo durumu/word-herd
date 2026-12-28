@@ -38,7 +38,8 @@
     --urgent-bg: #ffded9;
     --danger: #a62c21;
   }
-  .flock {
+  .flock,
+  .sheep-mark {
     filter: drop-shadow(0 2px 2px #14264342);
   }
 }
@@ -296,8 +297,23 @@ main {
   background: none;
   -webkit-tap-highlight-color: transparent;
 }
+/* Hit targets extend past the visible controls. Paint only the faces. */
 #controls button:active {
-  background: #ffffff30;
+  --highlight: #ffffff30;
+}
+#controls button:not(.icon-button, .rename-button, .copy-button) {
+  background-color: var(--highlight, transparent);
+}
+#controls .copy-button::after {
+  content: '';
+  display: block;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--highlight, transparent);
+}
+#game:has(.rename-button:active) .my-name text,
+.tabbing #game:has(.rename-button:focus-visible) .my-name text {
+  fill: var(--accent);
 }
 dialog {
   max-height: 90dvh;
@@ -397,6 +413,7 @@ dialog input[type='checkbox']:checked::before {
   width: 36px;
   height: 34px;
   background: var(--button, #252a32);
+  box-shadow: inset 0 0 0 100px var(--highlight, transparent);
   border-radius: 10px;
   font-size: 15px;
 }
@@ -427,7 +444,7 @@ button:focus {
   background-color: color-mix(in srgb, var(--accent) 65%, var(--text));
 }
 .tabbing #controls button:focus-visible {
-  background-color: color-mix(in srgb, var(--accent) 28%, transparent);
+  --highlight: color-mix(in srgb, var(--accent) 28%, transparent);
 }
 .tabbing #controls .icon-button:focus-visible svg {
   color: var(--accent);
@@ -627,6 +644,9 @@ button:focus {
 }
 @media (hover: hover) {
   #controls button:enabled:hover {
-    background-color: color-mix(in srgb, var(--text) 8%, transparent);
+    --highlight: color-mix(in srgb, var(--text) 10%, transparent);
+  }
+  #game:has(.rename-button:enabled:hover) .my-name text {
+    fill: var(--accent);
   }
 }

@@ -136,7 +136,7 @@ test('no opening countdown, even after inactivity, a wake or a stale alarm', asy
   assert.equal(f.state.players[2].auto, -1)
   await f.guess(c, 'LEMON', 260005)
   assert.equal(f.state.round, 1)
-  assert.equal(f.state.clock.startsAt, 380005)
+  assert.equal(f.state.clock.startsAt, 320005)
 })
 
 test('one durable write per revealed row, hibernation restores deadline, names and private guesses', async () => {
@@ -297,28 +297,49 @@ test('connecting, joining, online, retry, suspend, resume and removal guard agai
   assert.equal(c.state, 'idle')
   assert.equal(failure, 'Removed')
 })
-test('quiet period resets on a valid submission, then one group deadline locks until reveal', async () => {
-  const f = await afterOpener(4),
-    [a, b, c, d] = f.sockets
+test('inactivity expires after two minutes total, showing only the final minute', async () => {
+  const f = await afterOpener(4)
+  const [a, b, c, d] = f.sockets
   await f.guess(a, 'CRANE', 1000)
-  assert.equal(f.state.clock.startsAt, 121000)
+  assert.equal(f.state.clock.startsAt, 61000)
+  assert.equal(f.state.clock.deadline, 121000)
+  assert.equal(render(390, 664, a.data, 60999).remaining, null)
+  assert.equal(render(390, 664, a.data, 61000).remaining, 60)
+  assert.equal(render(390, 664, d.data, 119000).remaining, 2)
   await f.guess(b, 'STONE', 119000)
-  assert.equal(f.state.clock.startsAt, 239000)
-  assert.equal(f.state.clock.deadline, 299000)
+  assert.equal(f.state.clock.startsAt, 179000)
+  assert.equal(f.state.clock.deadline, 239000)
   await f.wake()
-  await f.alarm(120001)
-  assert.equal(f.db.at, 299000)
-  assert.equal(render(390, 664, a.data, 238999).remaining, null)
-  assert.equal(render(390, 664, a.data, 239000).remaining, 60)
-  await f.guess(c, 'LEMON', 250000)
-  assert.equal(f.state.clock.deadline, 299000)
-  assert.equal(render(390, 664, d.data, 250000).remaining, 49)
-  await f.alarm(299000)
+  await f.alarm(120020)
+  assert.equal(f.db.at, 239000)
+  assert.equal(render(390, 664, c.data, 178999).remaining, null)
+  assert.equal(render(390, 664, c.data, 179000).remaining, 60)
+  await f.alarm(238999)
+  assert.equal(f.state.round, 1)
+  await f.alarm(239000)
   assert.equal(f.state.round, 2)
-  assert.equal(f.state.players[3].auto, 1)
-  assert.equal(f.state.players[2].words[1], 'LEMON')
-  assert.equal(f.state.clock.startsAt, 419000)
+  assert.deepEqual(
+    f.state.players.map((p) => p.auto),
+    [-1, -1, 1, 1]
+  )
+  assert.equal(f.state.clock.deadline, 359000)
 })
+
+test('a guess during the visible minute switches to the separate last-player timer', async () => {
+  const f = await afterOpener(2)
+  const [a, b] = f.sockets
+  await f.send(a, { type: 'timer', seconds: 15 }, 500)
+  assert.equal(f.state.clock.deadline, 120020)
+  await f.guess(a, 'CRANE', 119000)
+  assert.equal(f.state.clock.kind, 'last')
+  assert.equal(render(390, 664, b.data, 119000).remaining, 15)
+  await f.alarm(120020)
+  assert.equal(f.state.round, 1)
+  await f.alarm(134000)
+  assert.equal(f.state.round, 2)
+  assert.equal(f.state.players[1].auto, 1)
+})
+
 test('an existing group countdown skips a new player’s opener', async () => {
   const f = await afterOpener(2)
   const deadline = f.state.clock.deadline
@@ -339,21 +360,21 @@ test('a group timeout spends one guess per outstanding active player and skips d
     [a, b, c, d] = f.sockets
   await f.guess(a, 'EVICT', 1000)
   await f.close(d, 2000)
-  await f.alarm(181000)
+  await f.alarm(121000)
   assert.equal(a.data.players[0].solved, true)
   assert.equal(a.data.players[0].rows[1], 'ggggg')
   assert.equal(b.data.players[0].auto, 1)
   assert.equal(c.data.players[0].auto, 1)
   assert.equal(a.data.players[3].pending, '')
   assert.equal(f.state.clock.kind, 'off')
-  await f.open(4, 181001, { resume: true })
+  await f.open(4, 121001, { resume: true })
   assert.equal(f.state.clock.kind, 'last')
-  assert.equal(f.state.clock.deadline, 241001)
-  await f.alarm(241001)
+  assert.equal(f.state.clock.deadline, 181001)
+  await f.alarm(181001)
   assert.equal(f.state.round, 2)
   assert(f.state.players.every((p) => p.words.length === 2))
 })
-test('host controls the quiet period separately, including after a wake', async () => {
+test('short inactivity timers are fully visible and independent, including after a wake', async () => {
   const f = await afterOpener(3)
   const [a, b, c] = f.sockets
   assert.equal(a.data.idleSeconds, 120)
@@ -367,18 +388,18 @@ test('host controls the quiet period separately, including after a wake', async 
   assert.equal(b.data.seconds, 60)
   await f.guess(b, 'STONE', 1000)
   await f.send(a, { type: 'timer', seconds: 15 }, 9000)
-  assert.equal(c.data.clock.startsAt, 31000)
-  assert.equal(c.data.clock.deadline, 46000)
+  assert.equal(c.data.clock.startsAt, 1000)
+  assert.equal(c.data.clock.deadline, 31000)
   await f.wake()
   assert.equal(f.state.idleSeconds, 30)
-  assert.equal(render(390, 664, c.data, 30999).remaining, null)
-  assert.equal(render(390, 664, c.data, 31000).remaining, 15)
-  await f.alarm(46000)
+  assert.equal(render(390, 664, c.data, 1000).remaining, 30)
+  assert.equal(render(390, 664, c.data, 30999).remaining, 1)
+  await f.alarm(31000)
   assert.deepEqual(
     f.state.players.map((p) => p.auto),
     [1, -1, 1]
   )
-  assert.equal(f.state.clock.startsAt, 76000)
+  assert.equal(f.state.clock.deadline, 61000)
 })
 
 test('disabling one timer leaves the other enabled and preserves a running last-player clock', async () => {
@@ -386,7 +407,7 @@ test('disabling one timer leaves the other enabled and preserves a running last-
   const [a, b] = f.sockets
   await f.send(a, { type: 'timer', seconds: 0 })
   assert.equal(f.state.clock.kind, 'group')
-  assert.equal(f.state.clock.deadline, 180020)
+  assert.equal(f.state.clock.deadline, 120020)
   await f.guess(b, 'STONE', 1000)
   assert.equal(f.state.clock.kind, 'off')
   await f.send(a, { type: 'timer', seconds: 10 }, 2000)

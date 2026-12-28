@@ -145,8 +145,7 @@ export function join(s, token, name, now, prefill) {
       if (player.words.length < s.round || s.stage === 'over') player.words.push(saved.pending)
       else player.pending = saved.pending
     }
-  } else if (s.stage === 'playing' && player.prefill && s.previous)
-    submit(s, player, s.previous, now)
+  } else if (s.stage === 'playing' && player.prefill && s.previous) submit(s, player, s.previous)
   return player
 }
 function startGame(s) {
@@ -171,12 +170,11 @@ function startGame(s) {
 }
 // Reveal guesses for completed rounds immediately. Only the live row waits
 // for everyone else to submit.
-function submit(s, p, word, now) {
+function submit(s, p, word) {
   if (p.words.length < s.round) p.words.push(word)
   else p.pending = word
-  // Ordinary activity restarts the quiet period. An already visible group
-  // countdown stays fixed for the other players until this row resolves.
-  if (clockPhase(s.clock, now) !== 'group') s.clock = stopped()
+  // Only an accepted word restarts inactivity, even during the visible minute.
+  s.clock = stopped()
 }
 
 // Each player gets an untimed opener, even when joining a later row.
@@ -186,18 +184,17 @@ function updateClock(s, left, now) {
     s.clock = stopped()
     return
   }
-  if (clockPhase(s.clock, now) === 'group') return
   if (left.length === 1) {
     if (!s.seconds) s.clock = stopped()
     else if (s.clock.kind !== 'last' || s.clock.id !== left[0].id)
       s.clock = { kind: 'last', id: left[0].id, deadline: now + s.seconds * 1000 }
   } else if (!s.idleSeconds) {
     s.clock = stopped()
-  } else {
-    // A settings change to the countdown length isn't a new guess.
-    const startsAt = s.clock.kind === 'group' ? s.clock.startsAt : now + s.idleSeconds * 1000
-    const duration = (s.seconds || defaultCountdown) * 1000
-    s.clock = { kind: 'group', startsAt, deadline: startsAt + duration }
+  } else if (s.clock.kind !== 'group') {
+    // The visible minute is part of the inactivity limit, never extra time.
+    const deadline = now + s.idleSeconds * 1000
+    const startsAt = Math.max(now, deadline - 60_000)
+    s.clock = { kind: 'group', startsAt, deadline }
   }
 }
 
@@ -211,7 +208,7 @@ export function advance(s, now) {
     for (const p of left) {
       if (!canTimeOut(p) || (clock.kind === 'last' && clock.id !== p.id)) continue
       p.auto = p.words.length
-      submit(s, p, timeoutWord(p.words, s.answer, dictionary, timeoutHelp(s, p)), now)
+      submit(s, p, timeoutWord(p.words, s.answer, dictionary, timeoutHelp(s, p)))
     }
     s.clock = stopped()
     left = missing(s)
@@ -268,7 +265,7 @@ export function act(s, p, m, now) {
       const error = clueError(p.words, m.word, s.answer)
       if (error) throw new InvalidGuess('clue', error)
     }
-    submit(s, p, m.word, now)
+    submit(s, p, m.word)
   } else throw Error('Unknown action')
   advance(s, now)
 }
