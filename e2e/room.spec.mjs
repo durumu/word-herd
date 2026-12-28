@@ -99,14 +99,14 @@ test('two mobile players join, reconnect, finish, and start a rematch', async ({
     expect(await guest.evaluate(() => visualViewport.scale)).toBeCloseTo(1)
     await button(guest, 'React').tap()
     const choices = guest.locator('#choices button')
-    await expect(choices).toHaveText(['👏', '😂', '😮', '🐑', '🧠', '💀', '🔥', '🫣'])
+    await expect(choices).toHaveText(['👏', '😂', '😮', '🐑', '🧠', '💀', '🔥', '⏰'])
     const grid = await choices.evaluateAll((buttons) =>
       buttons.map((b) => [b.offsetLeft, b.offsetTop])
     )
     expect(new Set(grid.map(([x]) => x)).size).toBe(4)
     expect(new Set(grid.map(([, y]) => y)).size).toBe(2)
-    await button(guest, 'On fire').tap()
-    await expect(page.locator('.reaction')).toHaveText('🔥')
+    await button(guest, 'Hurry up!').tap()
+    await expect(page.locator('.reaction')).toHaveText('⏰')
     await expect(guest.locator('#live')).toContainText('Current guess A A')
     await expect(guest.locator('#summary')).not.toContainText('AAHED')
     await button(guest, 'Clear').tap()
@@ -131,6 +131,11 @@ test('two mobile players join, reconnect, finish, and start a rematch', async ({
       }
       if (row === 2) {
         await expect(guest.locator('.timer-warning')).toHaveText('10 Second Warning')
+        expect(await guest.locator('.timer-warning').boundingBox()).toEqual({
+          x: 0,
+          y: 0,
+          ...guest.viewportSize(),
+        })
         const clock = guest.locator('.clock-urgent > rect')
         await expect(clock).toHaveCSS('animation-name', 'clock-pulse')
         await guest.emulateMedia({ reducedMotion: 'reduce' })
@@ -312,12 +317,15 @@ test('inactivity countdown appears with a minute remaining without a room messag
     await expect(page.locator('#timer')).toContainText(/5[0-9] seconds left/)
     await expect(warning).toHaveText('1 Minute Warning')
     await expect(warning.locator('svg')).toBeVisible()
+    expect(await warning.boundingBox()).toEqual({ x: 0, y: 0, ...page.viewportSize() })
+    await expect(warning).toHaveCSS('pointer-events', 'none')
+    await expect(warning).toHaveCSS('animation-duration', '1s')
     const banner = await warning.elementHandle()
     await page.keyboard.type('A')
     expect(
       await banner.evaluate((node) => node.isConnected && node.scrollWidth <= node.clientWidth)
     ).toBe(true)
-    await page.clock.fastForward(2500)
+    await page.clock.fastForward(1050)
     await expect(warning).toHaveCount(0)
     // Check the original node after typing, a room update and a countdown tick.
     expect(
@@ -443,15 +451,43 @@ test('a confirmed solve celebrates once, reactions follow the sender and reconne
     words: ['STONE', 'SLATE', 'CRANE'],
     rows: ['nnngg', 'nngng', 'ggggg'],
   })
-  const result = { stage: 'over', round: 3, answer: 'CRANE', photoFinish: { count: 2, guesses: 2 } }
+  const standings = players.map(({ id, name }, i) => ({
+    id,
+    name,
+    played: 2,
+    solved: 2,
+    guesses: i + 5,
+    wins: i === 2 ? 0 : 1,
+    previousRank: [3, 1, 2][i],
+  }))
+  const result = {
+    stage: 'over',
+    round: 3,
+    answer: 'CRANE',
+    photoFinish: { count: 2, guesses: 2 },
+    standings,
+  }
   snapshot(result)
   await expect(page.locator('.got-it')).toHaveText('IN 3! 🎯')
   await expect(page.locator('.winner-banner')).toHaveText('🏆 Blue and Mint won!')
+  await expect(page.locator('.same-brain')).toContainText('👯‍♂️ Same Brain!')
+  await expect(page.locator('.same-brain small')).toHaveText('Blue and Mint')
+  await expect(page.locator('.big-move')).toContainText('🚀 Big Move!')
+  await expect(page.locator('.big-move small')).toHaveText('Blue ▲2')
+  const boxes = await page
+    .locator('.game-results > div')
+    .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()))
+  for (const [i, box] of boxes.entries()) {
+    expect(box.left).toBeGreaterThanOrEqual(0)
+    expect(box.right).toBeLessThanOrEqual(390)
+    expect(box.top).toBeGreaterThanOrEqual(i ? boxes[i - 1].bottom : 0)
+    expect(box.bottom).toBeLessThan(664)
+  }
   await expect(page.locator('#game')).not.toContainText('Photo finish')
-  await expect(page.locator('.winner-banner')).toHaveCount(0)
+  await expect(page.locator('.game-results')).toHaveCount(0, { timeout: 8000 })
   snapshot(result)
   await button(page, 'Leaderboard').tap()
-  await expect(page.locator('.winner-banner')).toHaveCount(0)
+  await expect(page.locator('.game-results')).toHaveCount(0)
   expect(await page.evaluate(() => window.buzzes)).toBe(1)
   await button(page, 'Done').tap()
 

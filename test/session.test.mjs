@@ -656,7 +656,7 @@ test('players can react before and after solving without exposing guesses or add
   assert(!legacy.data.type)
   await f.send(a, { ...msg, emoji: '🐑' }, 121)
   assert.equal(b.data.emoji, '👏')
-  for (const [i, emoji] of ['🧠', '💀', '🔥', '🫣'].entries()) {
+  for (const [i, emoji] of ['🧠', '💀', '🔥', '⏰'].entries()) {
     await f.send(c, { ...msg, emoji, id: a.auth.id, word: 'CRANE' }, 200 + i * 1500)
     assert.deepEqual(a.data, { ...msg, emoji, id: c.auth.id })
     assert.deepEqual(b.data, a.data)

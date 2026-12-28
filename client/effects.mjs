@@ -1,4 +1,5 @@
 import { Clock, createElement } from 'lucide'
+import { rankedScores } from '../shared/ranking.mjs'
 
 // A solve is a transition, not a property of the first snapshot after joining.
 export function newlySolved(before, after) {
@@ -10,25 +11,41 @@ export function newlySolved(before, after) {
 
 // A solve can happen long before the last player finishes. Announce the
 // result just once, when this game transitions from playing to over.
-export function gameWinners(before, after) {
-  if (before?.game !== after.game || before.stage !== 'playing' || after.stage !== 'over') return []
-  const solved = after.players.filter((p) => p.solved)
-  const best = Math.min(...solved.map((p) => p.rows.length))
+export function gameResults(before, after) {
+  if (before?.game !== after.game || before.stage !== 'playing' || after.stage !== 'over')
+    return null
   // Each viewer comes first in their own board list. Use the shared
   // standings order so everyone sees the same names in the same order.
-  const order = (after.standings ?? []).map((p) => p.id)
-  return solved
-    .filter((p) => p.rows.length === best)
-    .sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
+  const standings = after.standings ?? []
+  const order = standings.map((p) => p.id)
+  const players = after.players.slice().sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
+  const solved = players.filter((p) => p.solved)
+  const best = Math.min(...solved.map((p) => p.rows.length))
+  const winners = solved.filter((p) => p.rows.length === best)
+  const bigMoves = rankedScores(standings, []).filter(
+    (entry) => entry.movement >= 2 && players.some((p) => p.id === entry.id)
+  )
+
+  // Only the finished snapshot exposes everyone's complete word history.
+  // Never infer a match from tile colors or a shared prefix.
+  const histories = new Map()
+  for (const p of players) {
+    if (!p.words?.length || p.words.length !== p.rows.length) continue
+    const key = p.words.join(',')
+    if (!histories.has(key)) histories.set(key, [])
+    histories.get(key).push(p)
+  }
+  const sameBrains = [...histories.values()].filter((group) => group.length > 1)
+  return { winners, bigMoves, sameBrains }
 }
 
+const names = (players) => new Intl.ListFormat('en-US').format(players.map((p) => p.name))
 export function winnerMessage(winners, me) {
   if (winners.length === 1 && winners[0].id === me.id) return '🏆 You won!'
-  const names = new Intl.ListFormat('en-US').format(winners.map((p) => p.name))
-  return '🏆 ' + names + ' won!'
+  return '🏆 ' + names(winners) + ' won!'
 }
 
-const winnerBanner = Symbol('winners')
+const resultBanner = Symbol('results')
 const clueToast = Symbol('clue')
 const timerWarning = Symbol('timer')
 const solveEmoji = ['🤯', '🔥', '🎯', '😎', '😅', '😮‍💨']
@@ -71,13 +88,13 @@ export class BoardEffects {
     if (!threshold || threshold >= this.lastWarning) return
     this.lastWarning = threshold
     if (this.active.has(clueToast)) return
-    const node = document.createElement('span')
+    const node = document.createElement('div')
     node.className = 'timer-warning'
     node.append(
       createElement(Clock, { 'aria-hidden': 'true' }),
       threshold === 60 ? '1 Minute Warning' : '10 Second Warning'
     )
-    this.add(timerWarning, node, 1800)
+    this.add(timerWarning, node, 1000)
   }
   showClue(message) {
     this.remove(timerWarning)
@@ -89,11 +106,29 @@ export class BoardEffects {
   clearClue() {
     this.remove(clueToast)
   }
-  showWinners(winners, me) {
-    const node = document.createElement('span')
-    node.className = 'winner-banner'
-    node.textContent = winnerMessage(winners, me)
-    this.add(winnerBanner, node, 2500 + winners.length * 300)
+  showResults({ winners, bigMoves, sameBrains }, me) {
+    const stack = document.createElement('div')
+    stack.className = 'game-results'
+    function banner(kind, title, lines = []) {
+      const node = document.createElement('div')
+      node.className = kind
+      node.textContent = title
+      for (const line of lines) {
+        const detail = document.createElement('small')
+        detail.textContent = line
+        node.append(detail)
+      }
+      stack.append(node)
+    }
+    if (winners.length) banner('winner-banner', winnerMessage(winners, me))
+    if (sameBrains.length) banner('same-brain', '👯‍♂️ Same Brain!', sameBrains.map(names))
+    if (bigMoves.length)
+      banner('big-move', '🚀 Big Move!', [
+        bigMoves.map((p) => p.name + ' ▲' + p.movement).join(' · '),
+      ])
+    if (!stack.childElementCount) return
+    const duration = 2500 + winners.length * 300 + (sameBrains.length + bigMoves.length) * 650
+    this.add(resultBanner, stack, Math.min(6500, duration))
   }
   show(player, { emoji } = {}) {
     const node = document.createElement('span')
@@ -109,13 +144,12 @@ export class BoardEffects {
   }
   place(stats) {
     for (const [id, { node }] of this.active) {
-      if (id === winnerBanner) continue
-      if (id === clueToast || id === timerWarning) {
+      if (id === resultBanner || id === timerWarning) continue
+      if (id === clueToast) {
         const { x, y, bw, nameH } = stats[0]
         node.style.left = x + bw / 2 + 'px'
         node.style.top = y + nameH / 2 + 'px'
         node.style.maxWidth = bw + 'px'
-        if (id === timerWarning) node.style.fontSize = Math.min(16, bw / 13, nameH / 2) + 'px'
         continue
       }
       const board = stats.find((b) => b.id === id)

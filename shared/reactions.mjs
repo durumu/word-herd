@@ -6,5 +6,5 @@ export const reactions = [
   ['🧠', 'Genius guess'],
   ['💀', 'Absolutely brutal'],
   ['🔥', 'On fire'],
-  ['🫣', 'Can’t watch'],
+  ['⏰', 'Hurry up!'],
 ]

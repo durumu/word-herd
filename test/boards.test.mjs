@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { gameResults, winnerMessage, newlySolved } from '../client/effects.mjs'
 import assert from 'node:assert/strict'
 import { act, join, emptyRoom, view, disconnect } from '../server/room.mjs'
 import { render } from '../client/board.mjs'
@@ -100,31 +101,74 @@ test('solve badges pair each guess count with its emoji', async () => {
 })
 
 test('trophy names the sole winner or all joint winners, once and in room order', async () => {
-  const { gameWinners, winnerMessage } = await import('../client/effects.mjs')
   const standings = ['Presley', 'Jeff', 'Alice', 'Blue'].map((name) => ({ id: name, name }))
   const [a, b, c, d] = standings.map((p) => ({ ...p, solved: true, rows: ['ggggg'] }))
   d.rows = ['nnnnn', 'ggggg']
   const before = { game: 3, stage: 'playing' }
   const result = (players) => ({ game: 3, stage: 'over', players, standings })
-  const solo = gameWinners(before, result([d, a]))
+  const solo = gameResults(before, result([d, a])).winners
   assert.equal(winnerMessage(solo, a), '🏆 You won!')
   assert.equal(winnerMessage(solo, d), '🏆 Presley won!')
-  assert.equal(winnerMessage(gameWinners(before, result([b, a])), b), '🏆 Presley and Jeff won!')
+  assert.equal(
+    winnerMessage(gameResults(before, result([b, a])).winners, b),
+    '🏆 Presley and Jeff won!'
+  )
   for (const me of [a, b, c, d]) {
     const players = [me, ...[a, b, c, d].filter((p) => p !== me)]
     assert.equal(
-      winnerMessage(gameWinners(before, result(players)), me),
+      winnerMessage(gameResults(before, result(players)).winners, me),
       '🏆 Presley, Jeff, and Alice won!'
     )
   }
-  assert.deepEqual(gameWinners(before, result([{ ...d, solved: false }])), [])
-  assert.deepEqual(gameWinners(before, { ...result([a]), game: 4 }), [])
-  assert.deepEqual(gameWinners(before, { ...before, players: [a] }), [])
-  assert.deepEqual(gameWinners(result([a]), result([a])), [])
+  assert.deepEqual(gameResults(before, result([{ ...d, solved: false }])).winners, [])
+  assert.equal(gameResults(before, { ...result([a]), game: 4 }), null)
+  assert.equal(gameResults(before, { ...before, players: [a] }), null)
+  assert.equal(gameResults(result([a]), result([a])), null)
+})
+
+test('Same Brain groups complete identical histories only at game end', () => {
+  const previous = { stage: 'playing', game: 2 }
+  const board = (name, words) => ({ id: name, name, words, rows: words.map(() => 'nnnnn') })
+  const a = board('A', ['STONE', 'SHARE', 'CRANE'])
+  const b = board('B', ['STONE', 'SHARE', 'CRANE'])
+  const c = board('C', ['STONE', 'SHARE'])
+  const d = board('D', ['SHARE', 'STONE', 'CRANE'])
+  const e = board('E', ['STONE', 'SPARE', 'CRANE'])
+  const f = board('F', ['STONE', 'SPARE', 'CRANE'])
+  const g = board('G', ['STONE', 'SPARE', 'CRANE'])
+  const room = { ...previous, players: [a, b, c, d, e, f, g, board('H', []), board('I', [])] }
+  assert.equal(gameResults(previous, room), null)
+  const end = { ...room, stage: 'over' }
+  assert.deepEqual(gameResults(previous, end).sameBrains, [
+    [a, b],
+    [e, f, g],
+  ])
+  assert.deepEqual(gameResults(previous, { ...end, players: [a, c, d, e] }).sameBrains, [])
+  assert.equal(gameResults(end, end), null)
+})
+test('Big Move uses leaderboard rank, skips first placements and only celebrates climbs of two or more', () => {
+  const players = ['A', 'B', 'C', 'D', 'E'].map((name) => ({ name, id: name, words: [], rows: [] }))
+  const previous = { game: 1, stage: 'playing' }
+  const standings = [...players, { name: 'Away', id: 'gone' }].map(({ name, id }, i) => ({
+    name,
+    id,
+    previousRank: [3, 5, 4, 1, undefined, 9][i],
+    guesses: i + 1,
+    played: 1,
+    solved: 1,
+    wins: 0,
+  }))
+  const result = gameResults(previous, { ...previous, stage: 'over', players, standings })
+  assert.deepEqual(
+    result.bigMoves.map((p) => [p.name, p.movement]),
+    [
+      ['A', 2],
+      ['B', 3],
+    ]
+  )
 })
 
 test('rename, inspect and reaction targets stay separate through a tie', async () => {
-  const { newlySolved, gameWinners } = await import('../client/effects.mjs')
   const s = emptyRoom('HILL', 0)
   for (let i = 0; i < 11; i++) join(s, crypto.randomUUID(), 'Player ' + i, 0)
   s.answer = 'EVICT'
@@ -133,15 +177,15 @@ test('rename, inspect and reaction targets stay separate through a tie', async (
   for (const p of s.players) act(s, p, { type: 'guess', game: s.game, round: 0, word: 'EVICT' }, 1)
   const after = view(s, me, 1)
   assert.equal(newlySolved(before, after).length, 11)
-  assert.equal(gameWinners(before, after).length, 11)
-  assert.deepEqual(gameWinners(after, after), [])
-  assert.deepEqual(gameWinners(null, after), [])
+  assert.equal(gameResults(before, after).winners.length, 11)
+  assert.equal(gameResults(after, after), null)
+  assert.equal(gameResults(null, after), null)
   const players = [
     ...after.players.slice(0, 2),
     { solved: true, rows: ['nnnnn', 'ggggg'] },
     { solved: false, rows: ['nnnnn'] },
   ]
-  assert.deepEqual(gameWinners(before, { ...after, players }), players.slice(0, 2))
+  assert.deepEqual(gameResults(before, { ...after, players }).winners, players.slice(0, 2))
   assert.deepEqual(newlySolved(after, after), [])
   assert.deepEqual(newlySolved(null, after), [])
   for (const [w, h] of [
