@@ -23,7 +23,7 @@ Step(a,o,w,sub,hits) ==
      /\ submitted' = pending /\ won' = winners
      /\ correct' = IF reveal THEN {} ELSE hits
      /\ phase' = IF finished THEN "over" ELSE "playing"
-     /\ timer' = IF finished THEN {} ELSE
+     /\ timer' = IF finished \/ n = 0 THEN {} ELSE
            IF ~reveal /\ Cardinality(Missing)>1 /\ timer # {} /\ Cardinality(a)>1
            THEN outstanding \cap o ELSE Last(outstanding,o,a)
 
@@ -32,7 +32,7 @@ Guess(p,hit) ==
   /\ event' = "guess"
   /\ Step(seats,online,won,submitted \cup {p},IF hit THEN correct \cup {p} ELSE correct)
 Quiet ==
-  /\ phase="playing" /\ Cardinality(Missing)>1 /\ timer = {}
+  /\ phase="playing" /\ row > 0 /\ Cardinality(Missing)>1 /\ timer = {}
   /\ Missing \cap online # {}
   /\ timer' = Missing \cap online /\ event' = "quiet"
   /\ UNCHANGED <<seats,online,game,row,won,submitted,correct,phase>>
@@ -62,9 +62,10 @@ Valid == /\ online \subseteq seats /\ seats \subseteq Players
          /\ correct \subseteq submitted /\ row \in 0..Rows
          /\ (phase = "playing" => Missing # {} /\ row < Rows)
          /\ (phase = "over" => submitted = {} /\ timer = {})
-TimerEligible == /\ timer \subseteq (Missing \cap online)
+TimerEligible == /\ (row=0 => timer={})
+                 /\ timer \subseteq (Missing \cap online)
                  /\ (timer # {} => Cardinality(seats)>1 /\ timer = Missing \cap online)
-                 /\ (phase="playing" /\ Cardinality(Missing)=1 => timer = Last(Missing,online,seats))
+                 /\ (phase="playing" /\ row > 0 /\ Cardinality(Missing)=1 => timer = Last(Missing,online,seats))
 Visible(p) == IF phase="over" \/ p \in (won \cup correct) THEN seats ELSE {p}
 Visibility == \A p \in seats :
   /\ (p \in correct => Visible(p) = seats)

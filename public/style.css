@@ -60,6 +60,28 @@ body {
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
     env(safe-area-inset-left);
 }
+/* Keep installed iPhone games below the status-bar fade. The extra
+   clearance comes out of the flexible board area, not the keyboard inset. */
+@media (display-mode: standalone) and (orientation: portrait) {
+  .word-herd {
+    --app-top: env(safe-area-inset-top, 0px);
+  }
+}
+.word-herd body {
+  --header-inset: calc(
+    var(--app-top, env(safe-area-inset-top, 0px)) + min(32px, var(--app-top, 0px))
+  );
+  padding-top: var(--header-inset);
+}
+.word-herd body::before {
+  content: '';
+  position: fixed;
+  inset: 0 0 auto;
+  height: var(--header-inset);
+  background: var(--ink);
+  pointer-events: none;
+  z-index: 1;
+}
 svg {
   display: block;
   width: 100%;

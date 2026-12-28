@@ -74,6 +74,7 @@ test('two mobile players join, reconnect, finish, and start a rematch', async ({
     await expect(page.locator('#summary')).toContainText('Gold')
     await guess(page, 'AAHED')
     await expect(page.locator('#live')).toContainText('Waiting for Gold')
+    await expect(guest.locator('#timer')).toBeEmpty()
     const a = button(guest, 'A')
     await a.tap()
     await a.tap()
@@ -258,4 +259,45 @@ test('a confirmed solve celebrates once, reactions follow the sender and reconne
   await button(page, 'Scoreboard').tap()
   await expect(page.locator('.got-it')).toHaveCount(0)
   expect(await page.evaluate(() => window.buzzes)).toBe(1)
+})
+
+test('installed iPhone layout clears the status bar and home indicator', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.routeWebSocket('**/api/room/HERD', (ws) => {
+    ws.onMessage(() =>
+      ws.send(
+        JSON.stringify({
+          game: 1,
+          room: 'HERD',
+          round: 0,
+          stage: 'playing',
+          seconds: 60,
+          serverNow: Date.now(),
+          players: Array.from({ length: 7 }, (_, i) => ({
+            id: String(i),
+            name: 'Player ' + i,
+            words: [],
+            rows: [],
+            pending: '',
+            solved: false,
+          })),
+        })
+      )
+    )
+  })
+  await page.goto('/wordherd/j/herd')
+  // Simulate the installed app's safe area in a browser tab.
+  await page.addStyleTag({
+    content: '.word-herd { --app-top: 47px; } body { padding-bottom: 34px; }',
+  })
+  await page.locator('#name').fill('Player 0')
+  await button(page, 'Join').tap()
+  await expect(button(page, 'Settings')).toBeVisible()
+  const header = await button(page, 'Settings').boundingBox()
+  const key = await button(page, 'Enter').boundingBox()
+  expect(header.y).toBeGreaterThanOrEqual(79)
+  expect(key.y + key.height).toBeLessThanOrEqual(844 - 34)
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(844)
+  await button(page, 'Scoreboard').tap()
+  await expect(page.locator('#scores')).toBeVisible()
 })

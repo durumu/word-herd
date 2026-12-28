@@ -95,6 +95,35 @@ async function fixture(n = 3) {
   return f
 }
 
+async function afterOpener(n = 3) {
+  const f = await fixture(n)
+  for (const ws of f.sockets) await f.guess(ws, 'AALII', 20)
+  return f
+}
+
+test('no opening countdown, even after inactivity, a wake or a stale alarm', async () => {
+  const f = await fixture()
+  const [a, b, c] = f.sockets
+  assert.equal(f.state.clock.kind, 'off')
+  await f.guess(a, 'CRANE', 100)
+  await f.alarm(200000)
+  assert.equal(f.state.round, 0)
+  assert(!b.data.players[0].pending)
+  await f.guess(b, 'STONE', 200001)
+  assert.equal(render(390, 664, c.data, 200002).remaining, null)
+  assert.equal(f.state.clock.kind, 'off')
+  // An attachment from an older deployment may still carry an opening deadline.
+  for (const ws of f.sockets) ws.auth.row.clock = { kind: 'last', id: c.auth.id, deadline: 260001 }
+  await f.wake()
+  await f.alarm(260001)
+  assert.equal(f.state.clock.kind, 'off')
+  assert.equal(f.state.round, 0)
+  assert.equal(f.state.players[2].auto, -1)
+  await f.guess(c, 'LEMON', 260005)
+  assert.equal(f.state.round, 1)
+  assert.equal(f.state.clock.startsAt, 380005)
+})
+
 test('one durable write per revealed row, hibernation restores deadline, names and private guesses', async () => {
   const f = await fixture(),
     [a, b, c] = f.sockets
@@ -111,7 +140,7 @@ test('one durable write per revealed row, hibernation restores deadline, names a
   assert.equal(c.data.players[2].pending, true)
   assert.deepEqual(c.data.players[2].rows, [])
   await f.wake()
-  assert.equal(f.state.clock.deadline, 60120)
+  assert.equal(f.state.clock.kind, 'off')
   assert.equal(f.state.players[0].pending, 'EVICT')
   await f.guess(c, 'STONE', 130)
   assert.equal(f.db.writes, initial + 1)
@@ -123,8 +152,8 @@ test('one durable write per revealed row, hibernation restores deadline, names a
   await f.guess(c, 'CRANE', 140)
   assert.equal(a.data.players[2].pending, 'CRANE')
   assert.equal(b.data.players[2].pending, true)
-  assert.equal(f.db.at, 60120)
-  await f.alarm(60120)
+  await f.wake()
+  assert.equal(f.state.clock.deadline, 60140)
   assert.equal(f.db.at, 60140)
   assert.equal(f.db.writes, initial + 1)
   await f.alarm(60140)
@@ -173,7 +202,9 @@ test('a close during play saves pending guesses, 30 minute seat expiry and recon
   assert.equal(f.db.saved.players[0].offline, 1800200)
   await f.wake()
   const back = await f.open(1, 1800199, { resume: true })
-  assert.deepEqual(back.data.players[0].words, ['CRANE'])
+  assert.deepEqual(back.data.players[0].words, [])
+  assert.equal(back.data.players[0].pending, 'CRANE')
+  assert.equal(back.data.clock.kind, 'off')
   await f.close(back, 1800200)
   const late = await f.open(1, 3600200, { resume: true })
   assert.equal(late.code, 4001)
@@ -252,7 +283,7 @@ test('connecting, joining, online, retry, suspend, resume and removal guard agai
   assert.equal(failure, 'Removed')
 })
 test('quiet period resets on a valid submission, then one group deadline locks until reveal', async () => {
-  const f = await fixture(4),
+  const f = await afterOpener(4),
     [a, b, c, d] = f.sockets
   await f.guess(a, 'CRANE', 1000)
   assert.equal(f.state.clock.startsAt, 121000)
@@ -268,42 +299,58 @@ test('quiet period resets on a valid submission, then one group deadline locks u
   assert.equal(f.state.clock.deadline, 299000)
   assert.equal(render(390, 664, d.data, 250000).remaining, 49)
   await f.alarm(299000)
-  assert.equal(f.state.round, 1)
-  assert.equal(f.state.players[3].auto, 0)
-  assert.equal(f.state.players[2].words[0], 'LEMON')
+  assert.equal(f.state.round, 2)
+  assert.equal(f.state.players[3].auto, 1)
+  assert.equal(f.state.players[2].words[1], 'LEMON')
   assert.equal(f.state.clock.startsAt, 419000)
 })
+test('an existing group countdown skips a new player’s opener', async () => {
+  const f = await afterOpener(2)
+  const deadline = f.state.clock.deadline
+  const late = await f.open(3, deadline - 5000)
+  assert.equal(render(390, 664, late.data, deadline - 1000).remaining, null)
+  assert.equal(render(390, 664, f.sockets[0].data, deadline - 1000).remaining, 1)
+  await f.alarm(deadline)
+  assert.equal(f.state.players[0].auto, 1)
+  assert.equal(f.state.players[1].auto, 1)
+  assert.equal(f.state.players[2].auto, -1)
+  assert.equal(f.state.clock.kind, 'off')
+  await f.guess(late, 'CRANE', deadline + 1)
+  assert.equal(f.state.clock.deadline, deadline + 60001)
+})
+
 test('a group timeout spends one guess per outstanding active player and skips disconnected seats', async () => {
-  const f = await fixture(4),
+  const f = await afterOpener(4),
     [a, b, c, d] = f.sockets
   await f.guess(a, 'EVICT', 1000)
   await f.close(d, 2000)
   await f.alarm(181000)
   assert.equal(a.data.players[0].solved, true)
-  assert.equal(a.data.players[0].rows[0], 'ggggg')
-  assert.equal(b.data.players[0].auto, 0)
-  assert.equal(c.data.players[0].auto, 0)
+  assert.equal(a.data.players[0].rows[1], 'ggggg')
+  assert.equal(b.data.players[0].auto, 1)
+  assert.equal(c.data.players[0].auto, 1)
   assert.equal(a.data.players[3].pending, '')
   assert.equal(f.state.clock.kind, 'off')
   await f.open(4, 181001, { resume: true })
   assert.equal(f.state.clock.kind, 'last')
   assert.equal(f.state.clock.deadline, 241001)
   await f.alarm(241001)
-  assert.equal(f.state.round, 1)
-  assert(f.state.players.every((p) => p.words.length === 1))
+  assert.equal(f.state.round, 2)
+  assert(f.state.players.every((p) => p.words.length === 2))
 })
 test('a disabled clock and solo rooms never auto-submit', async () => {
   for (const n of [1, 3]) {
-    const f = await fixture(n)
+    const f = await afterOpener(n)
     if (n === 3) await f.send(f.sockets[0], { type: 'timer', seconds: 0 })
     await f.alarm(400000)
     assert.equal(f.state.clock.kind, 'off')
-    assert(f.state.players.every((p) => !p.pending && !p.words.length))
+    assert(f.state.players.every((p) => !p.pending && p.words.length === 1))
   }
 })
 test('safe mode checkpoints the buffered row, writes each guess and supports switching back', async () => {
   const f = await fixture(),
     [a, b, c] = f.sockets
+  for (const ws of f.sockets) await f.guess(ws, 'AALII', 20)
   await f.guess(a, 'AAHED')
   assert.equal(f.db.saved.players[0].pending, '')
   await f.wake('durable')
@@ -318,8 +365,8 @@ test('safe mode checkpoints the buffered row, writes each guess and supports swi
   await f.wake('buffered')
   assert.equal(f.state.clock.deadline, 60250)
   await f.guess(c, 'CRANE', 300)
-  assert.equal(f.state.round, 1)
-  assert.deepEqual(a.data.players[0].words, ['AAHED'])
+  assert.equal(f.state.round, 2)
+  assert.deepEqual(a.data.players[0].words, ['AALII', 'AAHED'])
   assert.equal(b.data.players[0].pending, '')
 })
 test('Away shows elapsed seconds and then whole minutes without ticking the Worker', async () => {
@@ -352,14 +399,14 @@ test('a brief reconnect cancels the Away overlay and a new disconnect restarts i
 })
 
 test('wake marks all disconnected seats away before resolving an overdue group timer', async () => {
-  const f = await fixture(3)
+  const f = await afterOpener(3)
   const [a] = f.sockets
   await f.guess(a, 'CRANE')
   const deadline = f.state.clock.deadline
   f.sockets.splice(1)
   await f.wake()
   await f.alarm(deadline)
-  assert.equal(f.state.round, 0)
+  assert.equal(f.state.round, 1)
   assert.equal(f.state.clock.kind, 'off')
   for (const player of f.state.players.slice(1)) {
     assert.equal(player.connection.state, 'away')

@@ -160,8 +160,10 @@ function submit(s, p, word, now) {
   if (clockPhase(s.clock, now) !== 'group') s.clock = stopped()
 }
 
+// Each player gets an untimed opener, even when joining a later row.
+const canTimeOut = (p) => p.words.length > 0 && !isAway(p)
 function updateClock(s, left, now) {
-  if (!s.seconds || s.players.length < 2 || !left.some((p) => !isAway(p))) {
+  if (!s.seconds || s.players.length < 2 || !left.some(canTimeOut)) {
     s.clock = stopped()
     return
   }
@@ -184,7 +186,7 @@ export function advance(s, now) {
   const clock = s.clock
   if (clockPhase(clock, now) === 'expired') {
     for (const p of left) {
-      if (isAway(p) || (clock.kind === 'last' && clock.id !== p.id)) continue
+      if (!canTimeOut(p) || (clock.kind === 'last' && clock.id !== p.id)) continue
       p.auto = p.words.length
       submit(s, p, timeoutWord(p.words, s.answer, dictionary, timeoutHelp(s, p)), now)
     }
@@ -264,6 +266,8 @@ function playerView(s, p, me, canSeeWords) {
 }
 
 export function view(s, me, now, joining = false) {
+  // Hide a shared countdown while this player is still choosing an opener.
+  const clock = me.words.length || me.pending ? s.clock : stopped()
   const canSeeWords = s.stage === 'over' || inGodMode(s, me)
   return {
     room: s.room,
@@ -277,8 +281,8 @@ export function view(s, me, now, joining = false) {
     answer: s.stage === 'over' ? s.answer : undefined,
     standings: joining || s.stage === 'over' ? s.standings : undefined,
     host: host(s)?.id,
-    clock: s.clock,
-    deadline: s.clock.kind === 'last' ? s.clock.deadline : null,
+    clock,
+    deadline: clock.kind === 'last' ? clock.deadline : null,
     players: [me, ...s.players.filter((a) => a !== me)].map((p) =>
       playerView(s, p, me, canSeeWords)
     ),
