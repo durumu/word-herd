@@ -12,7 +12,7 @@ Hold disconnected seats for 30 minutes. After 15 continuous seconds offline, dis
 
 ## Word lists
 
-The two lists in `data/` are the source for `server/words.mjs`. Draw a random target from the 2,315 answers for each game. Accept guesses from the union of the 10,638 extra guesses and the answers. The two files have no entries in common, giving 12,953 distinct legal guesses.
+The two lists in `data/` are the source for `server/words.mjs`. Draw a random target from the 2,315 answers, excluding the last 100 answers in that room. Accept guesses from the union of the 10,638 extra guesses and the answers. The two files have no entries in common, giving 12,953 distinct legal guesses.
 
 ## Consecutive games
 

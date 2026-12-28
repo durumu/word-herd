@@ -3,7 +3,17 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { answers, guesses } from '../server/words.mjs'
 import { dictionary, timeoutWord, score, clueError } from '../server/rules.mjs'
-import { advance, disconnect, join, view, emptyRoom, act, timeoutHelp } from '../server/room.mjs'
+import {
+  advance,
+  disconnect,
+  join,
+  view,
+  emptyRoom,
+  act,
+  timeoutHelp,
+  checkpoint,
+  upgradeRoom,
+} from '../server/room.mjs'
 import { render } from '../client/board.mjs'
 function create(n = 3) {
   const s = emptyRoom('AVYK', 0)
@@ -162,15 +172,35 @@ test('game ends after six guesses, and back-to-back rounds carry previous soluti
   assert.equal(s.round, 1)
   for (const p of s.players) assert.deepEqual(p.words, ['EVICT'])
 })
-test('a rematch redraws the previous answer even if it comes up twice', (t) => {
+test('each room excludes exactly its last 100 answers across rematches and restarts', (t) => {
+  // Always choose the first eligible word, so eligibility at the boundary is observable.
+  t.mock.method(Math, 'random', () => 0)
+  let s = emptyRoom('PLAY', 0)
+  join(s, 'token', 'Blue', 0)
+  for (let i = 0; i < 203; i++) {
+    assert.equal(s.answer, answers[i % 101])
+    assert.equal(s.recentAnswers.length, Math.min(i, 100))
+    assert(!s.recentAnswers.includes(s.answer))
+    assert(!('recentAnswers' in view(s, s.players[0], i)))
+    guess(s, 0, s.answer, i)
+    if (i === 99) s = upgradeRoom(structuredClone(checkpoint(s)))
+    act(s, s.players[0], { type: 'start' }, i)
+  }
+  const other = emptyRoom('ELSE', 0)
+  join(other, 'other', 'Gold', 0)
+  assert.equal(other.answer, answers[0])
+})
+
+test('older rooms seed the history with both answers still available', (t) => {
   const s = create(1)
-  s.answer = answers[0]
+  delete s.recentAnswers
+  s.previous = answers[0]
+  s.answer = answers[1]
   guess(s, 0, s.answer)
-  const draws = [0, 0, 1.5 / answers.length]
-  t.mock.method(Math, 'random', () => draws.shift())
+  t.mock.method(Math, 'random', () => 0)
   act(s, s.players[0], { type: 'start' }, 2)
-  assert.equal(s.previous, answers[0])
-  assert.equal(s.answer, answers[1])
+  assert.equal(s.previous, answers[1])
+  assert.equal(s.answer, answers[2])
 })
 test('everyone sees final guesses after a loss until a player starts the next game', () => {
   for (const first of ['EVICT', 'CRANE']) {

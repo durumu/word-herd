@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, devices } from '@playwright/test'
 
 const button = (page, name) => page.getByRole('button', { name, exact: true })
 async function guess(page, word) {
@@ -531,7 +531,11 @@ test('desktop and split windows reflow live rooms without moving input off the m
   browser,
   baseURL,
 }) => {
-  const page = await browser.newPage({ baseURL, viewport: { width: 1440, height: 900 } })
+  const page = await browser.newPage({
+    ...devices['Desktop Chrome'],
+    baseURL,
+    viewport: { width: 1440, height: 900 },
+  })
   try {
     const players = Array.from({ length: 11 }, (_, i) => ({
       id: String(i),
@@ -591,6 +595,7 @@ test('desktop and split windows reflow live rooms without moving input off the m
     await expect
       .poll(async () => (await page.locator('.sheep-mark').boundingBox())?.width ?? 0)
       .toBeGreaterThan(28)
+    expect(await page.evaluate(() => matchMedia('(hover: hover)').matches)).toBe(true)
     const transparent = 'rgba(0, 0, 0, 0)'
     const copy = button(page, 'Copy invitation link for HERD')
     await copy.hover()
@@ -611,7 +616,7 @@ test('desktop and split windows reflow live rooms without moving input off the m
       const header = button(page, name)
       await expect(header.getByText(name, { exact: true })).toBeVisible()
       await page.mouse.move(0, 0)
-      const face = header.locator(':scope > span')
+      const face = header.locator('span').first()
       const rest = await face.evaluate((el) => getComputedStyle(el).boxShadow)
       await header.hover()
       await expect(header).toHaveCSS('background-color', transparent)

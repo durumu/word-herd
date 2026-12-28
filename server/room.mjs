@@ -20,6 +20,7 @@ class InvalidGuess extends Error {
 }
 
 export const seatGrace = 30 * 60 * 1000
+const answerHistoryLimit = 100
 const stopped = () => ({ kind: 'off' })
 export const emptyRoom = (room, now) => ({
   room,
@@ -154,10 +155,16 @@ function startGame(s) {
     else delete s.returning[token]
   }
   delete s.photoFinish
+  // Old rooms only retained the previous answer and the current game.
+  // The history stays in the existing checkpoint, never in player views.
+  s.recentAnswers ??= s.previous ? [s.previous] : []
   s.previous = s.answer || ''
-  do {
-    s.answer = pick(answers)
-  } while (s.answer === s.previous)
+  if (s.previous) {
+    s.recentAnswers.push(s.previous)
+    if (s.recentAnswers.length > answerHistoryLimit) s.recentAnswers.shift()
+  }
+  const recent = new Set(s.recentAnswers)
+  s.answer = pick(answers.filter((word) => !recent.has(word)))
   s.stage = 'playing'
   s.game++
   s.round = 0
