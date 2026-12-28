@@ -386,6 +386,48 @@ test('late player catches up from row one, rejoins and gets all six guesses', ()
   act(s, s.players[0], { type: 'start' }, 100)
   assert.deepEqual(p.words, [s.previous])
 })
+test('the same timeout word goes to the live row and a player catching up', () => {
+  const { s, p } = lateEntry()
+  guess(s, 2, 'STONE', 5)
+  assert.equal(s.clock.kind, 'group')
+  const used = new Set([...p.words, ...s.players[1].words, s.answer])
+  advance(s, s.clock.deadline)
+  assert.equal(p.auto, 1)
+  assert.equal(s.players[1].auto, 2)
+  assert.equal(s.players[0].pending, 'LEMON')
+  assert.equal(p.words[1], s.players[1].pending)
+  assert(dictionary.has(p.words[1]))
+  assert(!used.has(p.words[1]))
+})
+
+test('a full room gets a single shared timeout guess after distinct openers', () => {
+  const openers = [
+    'CRANE',
+    'STUNG',
+    'STONE',
+    'LEMON',
+    'AUDIO',
+    'TRAIL',
+    'STARE',
+    'PLANT',
+    'BRUSH',
+    'SLATE',
+    'FLASK',
+  ]
+  const s = create(openers.length)
+  openers.forEach((word, i) => guess(s, i, word))
+  advance(s, s.clock.deadline)
+  assert.equal(s.round, 2)
+  const word = s.players[0].words[1]
+  assert(dictionary.has(word))
+  assert(!openers.includes(word))
+  assert.notEqual(word, s.answer)
+  for (const p of s.players) {
+    assert.equal(p.words[1], word)
+    assert.equal(p.auto, 1)
+  }
+})
+
 test('last player timer resolves one catch-up row at a time, never an entire backlog', () => {
   const { s, p } = lateEntry()
   guess(s, 1, 'STUNG', 5)

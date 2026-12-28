@@ -2,7 +2,7 @@
 
 ## Last player
 
-Each player’s first guess is untimed, including when joining mid-game. An automatically submitted opener counts as the first guess. Starting with guess two, the default last-player timer is 60 seconds. A timeout spends one guess on an unused legal word and never selects the answer. Prefer guesses consistent with prior feedback. If the answer is the only consistent option, minimize conflicts. When clue consistency and hint quality tie, prefer a word from the possible-answer list. Break remaining ties randomly.
+Each player’s first guess is untimed, including when joining mid-game. An automatically submitted opener counts as the first guess. Starting with guess two, the default last-player timer is 60 seconds. A timeout spends one guess on an unused legal word and never selects the answer. Players who time out together get the same word, chosen using their combined guess histories and average catch-up help. Prefer guesses consistent with prior feedback. If the answer is the only consistent option, minimize conflicts. When clue consistency and hint quality tie, prefer a word from the possible-answer list. Break remaining ties randomly.
 
 Use the greater of the fraction of opponents who have solved and the number of rounds behind divided by three, capped at one. Timeout assistance counts only solves revealed to the group. At zero assistance, target no new hits 60% of the time and one new yellow 40% of the time. At full assistance, target one new green 50% of the time, two new yellows 25%, and one new yellow 25%. Interpolate between these rates. Prefer testing at most three previously untried letters. These are preferences, since the dictionary and prior clues can rule out a target.
 

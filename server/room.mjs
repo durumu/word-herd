@@ -238,10 +238,18 @@ export function advance(s, now) {
   let left = missing(s)
   const clock = s.clock
   if (clockPhase(clock, now) === 'expired') {
-    for (const p of left) {
-      if (!canTimeOut(p) || (clock.kind === 'last' && clock.id !== p.id)) continue
-      p.auto = p.words.length
-      submit(s, p, timeoutWord(p.words, s.answer, dictionary, timeoutHelp(s, p)), now)
+    const timedOut = left.filter(
+      (p) => canTimeOut(p) && (clock.kind !== 'last' || clock.id === p.id)
+    )
+    if (timedOut.length) {
+      // Choose once before advancing anyone, even if some are catching up.
+      const words = timedOut.flatMap((p) => p.words)
+      const help = timedOut.reduce((sum, p) => sum + timeoutHelp(s, p), 0) / timedOut.length
+      const word = timeoutWord(words, s.answer, dictionary, help)
+      for (const p of timedOut) {
+        p.auto = p.words.length
+        submit(s, p, word, now)
+      }
     }
     s.clock = stopped()
     left = missing(s)
