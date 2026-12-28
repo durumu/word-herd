@@ -206,6 +206,13 @@ export function render(w, h, state, now = Date.now()) {
         .join(', ')
     })
     descriptions.push((own ? me.name + ', you' : player.name) + '. ' + readout.join('. ') + '.')
+    const away = !own && !end && awayLabel(player, now)
+    if (away) {
+      // Clip the faded tiles and their background to one rounded outline.
+      const panel = rect(x, y + nameH, bw, bh - nameH, 6, 'var(--surface, #1b2029)')
+      svg += panel + `<clipPath id="away-${index}">${panel}</clipPath>`
+      svg += `<g clip-path="url(#away-${index})" opacity=".07">`
+    }
     for (let r = 0; r < 6; r++) {
       const pulse = own && state.pulse?.row === r ? state.pulse : null
       if (pulse)
@@ -233,8 +240,8 @@ export function render(w, h, state, now = Date.now()) {
       }
       if (pulse) svg += '</g>'
     }
-    const away = awayLabel(player, now)
-    if (!own && away && !end) {
+    if (away) {
+      svg += '</g>'
       const top = y + nameH,
         height = bh - nameH,
         cx = x + bw / 2
@@ -244,7 +251,6 @@ export function render(w, h, state, now = Date.now()) {
       const start = top + (height - awaySize - gap - btnH) / 2
       const buttonY = start + awaySize + gap
       const buttonW = Math.min(94, bw * 0.92)
-      svg += '<g opacity=".93">' + rect(x, top, bw, height, 6, 'var(--surface, #1b2029)') + '</g>'
       svg += label(cx, start + awaySize / 2, away, awaySize, white, 750)
       svg += rect(cx - buttonW / 2, buttonY, buttonW, btnH, Math.min(7, btnH / 3), yellow)
       svg += label(cx, buttonY + btnH / 2, 'Remove?', Math.min(14, buttonW / 5.3), '#101216', 750)

@@ -171,6 +171,38 @@ test('two mobile players join, reconnect, finish, and start a rematch', async ({
   }
 })
 
+test('tapping outside each dialog dismisses it without typing or leaving a focus ring', async ({
+  page,
+}) => {
+  await page.goto('/wordherd')
+  await page.locator('#name').fill('Blue')
+  await button(page, 'Create a game').tap()
+  const key = await button(page, 'Z').boundingBox()
+  for (const action of ['React', 'Settings', 'Scoreboard', 'Rename Blue']) {
+    await button(page, action).tap()
+    const panel = page.getByRole('dialog')
+    const close = panel.locator('.plain')
+    await expect(close).toHaveCSS('outline-style', 'none')
+    await expect(close).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    await panel.tap({ position: { x: 9, y: 36 } })
+    await expect(panel).toBeVisible()
+    if (action === 'Rename Blue') await page.locator('#new-name').fill('Unsaved')
+    await page.touchscreen.tap(key.x + key.width / 2, key.y + key.height / 2)
+    await expect(panel).toHaveCount(0)
+    await expect(page.locator('#live')).not.toContainText('Current guess')
+  }
+  await expect(button(page, 'Rename Blue')).toBeVisible()
+  await button(page, 'React').tap()
+  await button(page, 'Applause').focus()
+  await page.keyboard.press('Shift+Tab')
+  const cancel = button(page, 'Cancel')
+  await expect(cancel).toBeFocused()
+  await expect(cancel).toHaveCSS('outline-style', 'none')
+  await expect(cancel).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
 test('system colors and installation from a room invite', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' })
   await page.goto('/wordherd/j/herd')

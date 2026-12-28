@@ -275,12 +275,15 @@ test('disconnected players have an Away removal overlay without a countdown at e
       const state = view(s, s.players[0], 0)
       const before = render(w, h, state, 14999)
       assert.doesNotMatch(before.svg, /Away|Remove\?/)
+      assert.doesNotMatch(before.svg, /<clipPath/)
       assert(!before.controls.some((c) => c.action.startsWith('kick-')))
       const { stats, controls, svg } = render(w, h, state, 15000)
       assert.equal(svg.match(/>Remove\?</g)?.length, n - 1)
       assert.equal(svg.match(/>Away 15s</g)?.length, n - 1)
       assert.doesNotMatch(svg, />54s</)
       for (const { index, x, y, bw, bh } of stats.slice(1)) {
+        assert(svg.includes(`<clipPath id="away-${index}">`))
+        assert(svg.includes(`clip-path="url(#away-${index})"`))
         const p = s.players[index + 1]
         const btn = controls.find((c) => c.action === 'kick-' + p.id)
         assert.equal(btn.name, 'Remove disconnected player ' + p.name + '? Away 15s')

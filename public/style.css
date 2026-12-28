@@ -118,7 +118,7 @@ button:disabled {
   cursor: default;
 }
 :focus-visible {
-  outline: 3px solid var(--text);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 a,
@@ -128,7 +128,9 @@ a,
 }
 .plain {
   background: none;
-  padding: 10px 0;
+  padding: 10px 12px;
+  margin-right: -6px;
+  border-radius: 10px;
 }
 .page {
   width: min(100%, 422px);
@@ -297,10 +299,6 @@ main {
 #controls button:active {
   background: #ffffff30;
 }
-#controls button:focus-visible {
-  outline-offset: -2px;
-  box-shadow: inset 0 0 0 3px var(--ink);
-}
 dialog {
   max-height: 90dvh;
   overflow: auto;
@@ -402,6 +400,29 @@ dialog input[type='checkbox']:checked::before {
   padding: 6px;
   background: var(--button, #252a32);
   border-radius: 10px;
+}
+button:focus {
+  outline: none;
+}
+.tabbing button:focus-visible {
+  background-color: color-mix(in srgb, var(--accent) 32%, var(--button, #29313e));
+}
+.tabbing .plain:focus-visible {
+  background-color: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.tabbing .primary:focus-visible {
+  background-color: color-mix(in srgb, var(--accent) 65%, var(--text));
+}
+.tabbing #controls button:focus-visible {
+  background-color: color-mix(in srgb, var(--accent) 28%, transparent);
+}
+.tabbing #controls .icon-button:focus-visible svg {
+  color: var(--accent);
+}
+@media (forced-colors: active) {
+  .tabbing button:focus-visible {
+    outline: 2px solid Highlight;
+  }
 }
 #scores {
   padding: 14px 16px 18px;

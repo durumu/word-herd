@@ -97,6 +97,22 @@ function openSettings() {
   $('seconds').disabled = !amHost()
   dialog.showModal()
 }
+for (const panel of document.querySelectorAll('dialog')) {
+  // Backdrop events target the dialog itself, just like taps on its padding.
+  const outside = (event) => {
+    if (event.target !== panel) return false
+    const { left, right, top, bottom } = panel.getBoundingClientRect()
+    const { clientX: x, clientY: y } = event
+    return x < left || x > right || y < top || y > bottom
+  }
+  let startedOutside = false
+  panel.addEventListener('pointerdown', (event) => {
+    startedOutside = outside(event)
+  })
+  panel.addEventListener('click', (event) => {
+    if (startedOutside && outside(event)) panel.close()
+  })
+}
 for (const key of ['hard', 'colorBlind', 'prefill']) {
   const el = $(key)
   const saved = read(key)
@@ -438,7 +454,11 @@ if (invited) {
 if (navigator.maxTouchPoints > 0) {
   document.addEventListener('gesturestart', (event) => event.preventDefault(), { passive: false })
 }
+// A dialog can autofocus Cancel even after a tap. Only highlight buttons
+// when the player has actually started navigating with the keyboard.
+document.addEventListener('pointerdown', () => document.documentElement.classList.remove('tabbing'))
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Tab') document.documentElement.classList.add('tabbing')
   if (
     game.hidden ||
     dialog.open ||
