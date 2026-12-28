@@ -353,10 +353,69 @@ test('a group timeout spends one guess per outstanding active player and skips d
   assert.equal(f.state.round, 2)
   assert(f.state.players.every((p) => p.words.length === 2))
 })
+test('host controls the quiet period separately, including after a wake', async () => {
+  const f = await afterOpener(3)
+  const [a, b, c] = f.sockets
+  assert.equal(a.data.idleSeconds, 120)
+  await f.send(b, { type: 'inactivity', seconds: 10 })
+  assert.match(b.data.error, /host/)
+  await f.send(a, { type: 'inactivity', seconds: -1 })
+  assert.match(a.data.error, /Invalid timer/)
+  assert.equal(f.state.idleSeconds, 120)
+  await f.send(a, { type: 'inactivity', seconds: 30 }, 500)
+  assert.equal(b.data.idleSeconds, 30)
+  assert.equal(b.data.seconds, 60)
+  await f.guess(b, 'STONE', 1000)
+  await f.send(a, { type: 'timer', seconds: 15 }, 9000)
+  assert.equal(c.data.clock.startsAt, 31000)
+  assert.equal(c.data.clock.deadline, 46000)
+  await f.wake()
+  assert.equal(f.state.idleSeconds, 30)
+  assert.equal(render(390, 664, c.data, 30999).remaining, null)
+  assert.equal(render(390, 664, c.data, 31000).remaining, 15)
+  await f.alarm(46000)
+  assert.deepEqual(
+    f.state.players.map((p) => p.auto),
+    [1, -1, 1]
+  )
+  assert.equal(f.state.clock.startsAt, 76000)
+})
+
+test('disabling one timer leaves the other enabled and preserves a running last-player clock', async () => {
+  const f = await afterOpener(2)
+  const [a, b] = f.sockets
+  await f.send(a, { type: 'timer', seconds: 0 })
+  assert.equal(f.state.clock.kind, 'group')
+  assert.equal(f.state.clock.deadline, 180020)
+  await f.guess(b, 'STONE', 1000)
+  assert.equal(f.state.clock.kind, 'off')
+  await f.send(a, { type: 'timer', seconds: 10 }, 2000)
+  await f.send(a, { type: 'inactivity', seconds: 0 }, 3000)
+  assert.equal(f.state.clock.deadline, 12000)
+  await f.alarm(12000)
+  assert.equal(f.state.round, 2)
+  assert.equal(f.state.clock.kind, 'off')
+  await f.guess(b, 'CRANE', 15000)
+  assert.equal(f.state.clock.deadline, 25000)
+})
+
+test('legacy rooms with timers off stay untimed', async () => {
+  const f = await fixture(2)
+  delete f.db.saved.idleSeconds
+  f.db.saved.seconds = 0
+  await f.wake()
+  for (const ws of f.sockets) await f.guess(ws, 'AAHED')
+  assert.equal(f.state.idleSeconds, 0)
+  assert.equal(f.state.clock.kind, 'off')
+})
+
 test('a disabled clock and solo rooms never auto-submit', async () => {
   for (const n of [1, 3]) {
     const f = await afterOpener(n)
-    if (n === 3) await f.send(f.sockets[0], { type: 'timer', seconds: 0 })
+    if (n === 3) {
+      await f.send(f.sockets[0], { type: 'inactivity', seconds: 0 })
+      await f.send(f.sockets[0], { type: 'timer', seconds: 0 })
+    }
     await f.alarm(400000)
     assert.equal(f.state.clock.kind, 'off')
     assert(f.state.players.every((p) => !p.pending && p.words.length === 1))

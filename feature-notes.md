@@ -20,7 +20,9 @@ Start on first join. At the end of every game, reveal all guesses to everyone un
 
 ## Shared countdown
 
-If multiple players still need to submit, start a shared countdown after 120 seconds without an accepted guess. A submission before the countdown restarts the quiet period. Once visible, the shared deadline stays fixed. At zero, online players still waiting to submit spend one guess unless they’re on their first word. The usual last-player countdown starts immediately when only one player remains. Both use the configured duration, defaulting to 60 seconds. Off disables both, and solo play is untimed.
+The host sets **Inactivity timer** to choose how long the room can go without an accepted guess before a shared countdown starts. The default is two minutes. This applies when multiple players still need to submit. A guess restarts the quiet period. Once the countdown is visible, guesses no longer extend it. At zero, online players still waiting to submit spend one guess unless they’re on their first word.
+
+**Last player timer** starts immediately when one player remains. Its duration also sets the shared countdown length. Either trigger can be turned off independently. With the last-player timer off, the shared countdown lasts 60 seconds. Solo play is untimed.
 
 ## Presence and turns
 

@@ -1,5 +1,13 @@
 import { finishGame } from './standings.mjs'
-import { canGuess, turnState, timerOptions, clockPhase } from '../shared/turn.mjs'
+import {
+  canGuess,
+  turnState,
+  timerOptions,
+  inactivityOptions,
+  defaultCountdown,
+  defaultIdleSeconds,
+  clockPhase,
+} from '../shared/turn.mjs'
 import { answers } from './words.mjs'
 import { pick, score, clueError, timeoutWord, dictionary } from './rules.mjs'
 
@@ -12,14 +20,14 @@ class InvalidGuess extends Error {
 }
 
 export const seatGrace = 30 * 60 * 1000
-const quietPeriod = 120000
 const stopped = () => ({ kind: 'off' })
 export const emptyRoom = (room, now) => ({
   room,
   players: [],
   stage: 'lobby',
   clock: stopped(),
-  seconds: 60,
+  seconds: defaultCountdown,
+  idleSeconds: defaultIdleSeconds,
   game: 0,
   round: 0,
   expires: now + 120000,
@@ -44,6 +52,8 @@ export function checkpoint(s, alarmAt) {
   }
 }
 export function upgradeRoom(s) {
+  // Rooms that disabled the old combined timer should stay untimed.
+  s.idleSeconds ??= s.seconds ? defaultIdleSeconds : 0
   delete s.nextGameAt
   delete s.alarmAt
   const group = s.groupClock
@@ -172,17 +182,21 @@ function submit(s, p, word, now) {
 // Each player gets an untimed opener, even when joining a later row.
 const canTimeOut = (p) => p.words.length > 0 && !isAway(p)
 function updateClock(s, left, now) {
-  if (!s.seconds || s.players.length < 2 || !left.some(canTimeOut)) {
+  if (s.players.length < 2 || !left.some(canTimeOut)) {
     s.clock = stopped()
     return
   }
-  const duration = s.seconds * 1000
   if (clockPhase(s.clock, now) === 'group') return
   if (left.length === 1) {
-    if (s.clock.kind !== 'last' || s.clock.id !== left[0].id)
-      s.clock = { kind: 'last', id: left[0].id, deadline: now + duration }
-  } else if (s.clock.kind !== 'group') {
-    const startsAt = now + quietPeriod
+    if (!s.seconds) s.clock = stopped()
+    else if (s.clock.kind !== 'last' || s.clock.id !== left[0].id)
+      s.clock = { kind: 'last', id: left[0].id, deadline: now + s.seconds * 1000 }
+  } else if (!s.idleSeconds) {
+    s.clock = stopped()
+  } else {
+    // A settings change to the countdown length isn't a new guess.
+    const startsAt = s.clock.kind === 'group' ? s.clock.startsAt : now + s.idleSeconds * 1000
+    const duration = (s.seconds || defaultCountdown) * 1000
     s.clock = { kind: 'group', startsAt, deadline: startsAt + duration }
   }
 }
@@ -232,12 +246,15 @@ export function act(s, p, m, now) {
     removeSeat(s, target)
   } else if (m.type === 'prefill') {
     p.prefill = m.enabled === true
-  } else if (m.type === 'timer') {
-    if (host(s) !== p || !timerOptions.includes(m.seconds))
-      throw Error('Only the host can set the timer.')
-    if (s.seconds !== m.seconds) {
-      s.seconds = m.seconds
-      s.clock = stopped()
+  } else if (m.type === 'timer' || m.type === 'inactivity') {
+    if (host(s) !== p) throw Error('Only the host can set the timer.')
+    const idle = m.type === 'inactivity'
+    const options = idle ? inactivityOptions : timerOptions
+    if (!options.includes(m.seconds)) throw Error('Invalid timer setting.')
+    const field = idle ? 'idleSeconds' : 'seconds'
+    if (s[field] !== m.seconds) {
+      s[field] = m.seconds
+      if (s.clock.kind === (idle ? 'group' : 'last')) s.clock = stopped()
     }
   } else if (m.type === 'start') {
     if (s.stage !== 'over' || (m.game !== undefined && m.game !== s.game))
@@ -285,6 +302,7 @@ export function view(s, me, now, joining = false) {
     round: s.round,
     serverNow: now,
     seconds: s.seconds,
+    idleSeconds: s.idleSeconds,
     previous: s.previous,
     photoFinish: s.photoFinish,
     answer: s.stage === 'over' ? s.answer : undefined,

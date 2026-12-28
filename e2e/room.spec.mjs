@@ -259,6 +259,42 @@ test('Enter saves the name once, then submits the preserved guess', async ({ pag
   }
 })
 
+test('host sets a separate inactivity delay and the countdown appears without a room message', async ({
+  page,
+  browser,
+}) => {
+  await page.clock.install()
+  await page.goto('/wordherd')
+  await page.locator('#name').fill('Blue')
+  await button(page, 'Create a game').tap()
+  await expect(page).toHaveURL(/\/wordherd\/j\/[a-z]{4}$/)
+  const guest = await browser.newPage()
+  try {
+    await guest.goto(page.url())
+    await guest.locator('#name').fill('Gold')
+    await button(guest, 'Join').click()
+    await button(guest, 'Settings').click()
+    await expect(guest.locator('#idleSeconds')).toBeDisabled()
+    await button(page, 'Settings').tap()
+    const idle = page.getByLabel('Inactivity timer')
+    await expect(idle).toHaveValue('120')
+    await idle.selectOption('30')
+    await expect(guest.locator('#idleSeconds')).toHaveValue('30')
+    await expect(guest.locator('#seconds')).toHaveValue('60')
+    await button(page, 'Done').tap()
+    await button(guest, 'Done').click()
+    await guess(page, 'AAHED')
+    await guest.keyboard.type('AALII')
+    await button(guest, 'Enter').click()
+    await expect(page.locator('#summary')).toContainText(/correct|absent|misplaced/)
+    await expect(page.locator('#timer')).toBeEmpty()
+    await page.clock.fastForward(31000)
+    await expect(page.locator('#timer')).toContainText(/5[0-9] seconds left/)
+  } finally {
+    await guest.close()
+  }
+})
+
 test('system colors and installation from a room invite', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' })
   await page.goto('/wordherd/j/herd')

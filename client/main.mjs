@@ -6,7 +6,7 @@ import confetti from 'canvas-confetti'
 import { render, activeDeadline, awayLabel, watchable } from './board.mjs'
 import { RoomConnection } from './connection.mjs'
 import { GuessInput, receiptFor } from './input.mjs'
-import { timerOptions } from '../shared/turn.mjs'
+import { timerOptions, inactivityOptions, defaultIdleSeconds } from '../shared/turn.mjs'
 
 const $ = (id) => document.getElementById(id),
   game = $('game'),
@@ -92,13 +92,17 @@ function send(m) {
   }
   return connection.send(m)
 }
-for (const seconds of timerOptions) {
-  $('seconds').add(new Option(seconds ? seconds + 's' : 'Off', String(seconds)))
+function setupTimer(id, type, options) {
+  const field = $(id)
+  for (const seconds of options) {
+    const minutes = type === 'inactivity' && seconds % 60 === 0
+    const label = minutes ? seconds / 60 + ' min' : seconds + 's'
+    field.add(new Option(seconds ? label : 'Off', String(seconds)))
+  }
+  field.onchange = () => send({ type, seconds: Number(field.value) })
 }
-function openSettings() {
-  $('seconds').disabled = !amHost()
-  dialog.showModal()
-}
+setupTimer('seconds', 'timer', timerOptions)
+setupTimer('idleSeconds', 'inactivity', inactivityOptions)
 for (const panel of document.querySelectorAll('dialog')) {
   // Backdrop events target the dialog itself, just like taps on its padding.
   const outside = (event) => {
@@ -126,7 +130,6 @@ for (const key of ['hard', 'colorBlind', 'prefill']) {
     paint()
   }
 }
-$('seconds').onchange = () => send({ type: 'timer', seconds: Number($('seconds').value) })
 $('close').onclick = () => dialog.close()
 $('close-scores').onclick = () => scores.close()
 // Keep the native editor outside the SVG so redraws preserve the caret.
@@ -292,7 +295,7 @@ function press(key) {
   if (key === 'rename') return openRename()
   if (key === 'react') return picker.showModal()
   if (key === 'copy') return copy()
-  if (key === 'settings') return openSettings()
+  if (key === 'settings') return dialog.showModal()
   if (key === 'scores') return showScores(scores, data)
   if (key === 'next') return send({ type: 'start', game: data.game })
   if (key.startsWith('watch-')) {
@@ -414,7 +417,8 @@ function receive(msg, first) {
   if (read(code) !== token) save(code, token)
   if (read('name') !== me.name) save('name', me.name)
   $('seconds').value = String(data.seconds)
-  $('seconds').disabled = !amHost()
+  $('idleSeconds').value = String(data.idleSeconds ?? (data.seconds ? defaultIdleSeconds : 0))
+  $('seconds').disabled = $('idleSeconds').disabled = !amHost()
   document.title = 'Word Herd · ' + code
   if (location.protocol !== 'file:' && location.pathname !== path(code))
     history.replaceState(null, '', path(code))
