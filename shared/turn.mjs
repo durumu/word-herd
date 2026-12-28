@@ -15,6 +15,7 @@ export const timerOptions = [0, 10, 15, 20, 30, 45, 60, 90, 120, 300]
 // Quiet and visible group timers share a deadline. Crossing startsAt needs no storage write.
 export function clockPhase(clock, now) {
   if (!clock || clock.kind === 'off') return 'off'
+  if (clock.kind === 'paused') return 'paused'
   if (now >= clock.deadline) return 'expired'
   if (clock.kind === 'last') return 'last'
   return now < clock.startsAt ? 'quiet' : 'group'

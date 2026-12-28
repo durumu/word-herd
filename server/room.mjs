@@ -46,6 +46,7 @@ export function checkpoint(s, alarmAt) {
   return {
     ...room,
     alarmAt,
+    pausedClock: clock.kind === 'paused' ? clock : null,
     last: clock.kind === 'last' ? clock.id : null,
     deadline: clock.kind === 'last' ? clock.deadline : null,
     groupClock: clock.kind === 'group' ? { game: s.game, round: s.round, clock } : null,
@@ -63,6 +64,8 @@ export function upgradeRoom(s) {
     : s.stage === 'playing' && group?.game === s.game && group.round === s.round
       ? group.clock
       : stopped()
+  if (s.stage === 'playing' && s.pausedClock) s.clock = s.pausedClock
+  delete s.pausedClock
   delete s.groupClock
   delete s.last
   delete s.deadline
@@ -146,7 +149,8 @@ export function join(s, token, name, now, prefill) {
       if (player.words.length < s.round || s.stage === 'over') player.words.push(saved.pending)
       else player.pending = saved.pending
     }
-  } else if (s.stage === 'playing' && player.prefill && s.previous) submit(s, player, s.previous)
+  } else if (s.stage === 'playing' && player.prefill && s.previous)
+    submit(s, player, s.previous, now)
   return player
 }
 function startGame(s) {
@@ -177,27 +181,49 @@ function startGame(s) {
 }
 // Reveal guesses for completed rounds immediately. Only the live row waits
 // for everyone else to submit.
-function submit(s, p, word) {
+function submit(s, p, word, now) {
   if (p.words.length < s.round) p.words.push(word)
   else p.pending = word
-  // Only an accepted word restarts inactivity, even during the visible minute.
-  s.clock = stopped()
+  // Only the invisible wait restarts. The first visible deadline owns this row.
+  if (clockPhase(s.clock, now) === 'quiet') s.clock = stopped()
 }
 
 // Each player gets an untimed opener, even when joining a later row.
 const canTimeOut = (p) => p.words.length > 0 && !isAway(p)
 function updateClock(s, left, now) {
-  if (s.players.length < 2 || !left.some(canTimeOut)) {
+  const phase = clockPhase(s.clock, now)
+  if (s.players.length < 2 || !left.some((p) => p.words.length > 0)) {
     s.clock = stopped()
     return
   }
+  if (!left.some(canTimeOut)) {
+    // Nobody eligible is online. Preserve the exact remaining time across
+    // repeated disconnects and storage wakes instead of granting a new minute.
+    if (phase === 'group' || phase === 'last')
+      s.clock = { kind: 'paused', remainingMs: s.clock.deadline - now }
+    else if (phase !== 'paused') s.clock = stopped()
+    return
+  }
+  if (phase === 'paused') {
+    const deadline = now + s.clock.remainingMs
+    s.clock =
+      left.length === 1
+        ? { kind: 'last', id: left[0].id, deadline }
+        : { kind: 'group', startsAt: now, deadline }
+    return
+  }
+  if (phase === 'group') return
+  if (phase === 'last') {
+    // A late join can change who is outstanding without extending the row.
+    if (left.length !== 1 || left[0].id !== s.clock.id)
+      s.clock = { kind: 'group', startsAt: now, deadline: s.clock.deadline }
+    return
+  }
   if (left.length === 1) {
-    if (!s.seconds) s.clock = stopped()
-    else if (s.clock.kind !== 'last' || s.clock.id !== left[0].id)
-      s.clock = { kind: 'last', id: left[0].id, deadline: now + s.seconds * 1000 }
-  } else if (!s.idleSeconds) {
-    s.clock = stopped()
-  } else if (s.clock.kind !== 'group') {
+    s.clock = s.seconds
+      ? { kind: 'last', id: left[0].id, deadline: now + s.seconds * 1000 }
+      : stopped()
+  } else if (s.idleSeconds && phase === 'off') {
     // The visible minute is part of the inactivity limit, never extra time.
     const deadline = now + s.idleSeconds * 1000
     const startsAt = Math.max(now, deadline - 60_000)
@@ -215,7 +241,7 @@ export function advance(s, now) {
     for (const p of left) {
       if (!canTimeOut(p) || (clock.kind === 'last' && clock.id !== p.id)) continue
       p.auto = p.words.length
-      submit(s, p, timeoutWord(p.words, s.answer, dictionary, timeoutHelp(s, p)))
+      submit(s, p, timeoutWord(p.words, s.answer, dictionary, timeoutHelp(s, p)), now)
     }
     s.clock = stopped()
     left = missing(s)
@@ -258,7 +284,8 @@ export function act(s, p, m, now) {
     const field = idle ? 'idleSeconds' : 'seconds'
     if (s[field] !== m.seconds) {
       s[field] = m.seconds
-      if (s.clock.kind === (idle ? 'group' : 'last')) s.clock = stopped()
+      // A new duration applies to future countdowns, never to one on screen.
+      if (idle && clockPhase(s.clock, now) === 'quiet') s.clock = stopped()
     }
   } else if (m.type === 'start') {
     if (s.stage !== 'over' || (m.game !== undefined && m.game !== s.game))
@@ -272,7 +299,7 @@ export function act(s, p, m, now) {
       const error = clueError(p.words, m.word, s.answer)
       if (error) throw new InvalidGuess('clue', error)
     }
-    submit(s, p, m.word)
+    submit(s, p, m.word, now)
   } else throw Error('Unknown action')
   advance(s, now)
 }
@@ -297,7 +324,7 @@ function playerView(s, p, me, canSeeWords) {
 
 export function view(s, me, now, joining = false) {
   // Hide a shared countdown while this player is still choosing an opener.
-  const clock = me.words.length || me.pending ? s.clock : stopped()
+  const clock = (me.words.length || me.pending) && s.clock.kind !== 'paused' ? s.clock : stopped()
   const canSeeWords = s.stage === 'over' || inGodMode(s, me)
   return {
     room: s.room,

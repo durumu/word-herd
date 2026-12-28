@@ -8,7 +8,7 @@ Use the greater of the fraction of opponents who have solved and the number of r
 
 ## Disconnections
 
-Hold disconnected seats for 30 minutes. After 15 continuous seconds offline, disconnected boards show the time away and a **Remove?** button anyone can use. Pause the last-player timer while that player is disconnected.
+Hold disconnected seats for 30 minutes. After 15 continuous seconds offline, disconnected boards show the time away and a **Remove?** button anyone can use. If every player eligible for the running countdown is away, pause it and resume with the remaining time when someone eligible returns.
 
 ## Word lists
 
@@ -20,9 +20,9 @@ Start on first join. At the end of every game, reveal all guesses to everyone un
 
 ## Shared countdown
 
-The host sets **Inactivity timer** to limit the time between accepted guesses when multiple players still need to submit. The default is two minutes total. Only the final 60 seconds are visible. Shorter timers appear immediately. Each accepted guess resets the limit. At zero, online players still waiting to submit spend one guess unless they’re on their first word.
+The host sets **Inactivity timer** to limit the time between accepted guesses when multiple players still need to submit. The default is two minutes total. Only the final 60 seconds are visible. Shorter timers appear immediately. An accepted guess restarts only the silent period. Once either countdown appears, its deadline stays fixed for the row, even if another player submits, joins, or the host changes the settings. At zero, online players still waiting to submit spend one guess unless they’re on their first word.
 
-When only one player remains, **Last player timer** starts immediately with its own duration. Either timer can be turned off independently. Solo play is untimed.
+If one player remains before the shared countdown appears, **Last player timer** starts immediately with its own duration. Either timer can be turned off independently. Solo play is untimed.
 
 ## Presence and turns
 

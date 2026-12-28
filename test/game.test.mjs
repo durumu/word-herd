@@ -149,7 +149,7 @@ test('reconnect, removal, timer configuration, room capacity, host transfer', ()
   assert.equal(view(s, s.players[0], 0).deadline, null)
   join(s, 'token5', 'stale', 105)
   advance(s, 105)
-  assert.equal(s.clock.deadline, 15105)
+  assert.equal(s.clock.deadline, 15006) // Only the five milliseconds offline are paused.
   assert.throws(() => act(s, s.players[1], { type: 'kick', id: last.id }, 110))
   disconnect(s, last, 111)
   act(s, s.players[1], { type: 'kick', id: last.id }, 113)

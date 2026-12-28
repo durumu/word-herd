@@ -24,7 +24,7 @@ Step(a,o,w,sub,hits) ==
      /\ correct' = IF reveal THEN {} ELSE hits
      /\ phase' = IF finished THEN "over" ELSE "playing"
      /\ timer' = IF finished \/ n = 0 THEN {} ELSE
-           IF ~reveal /\ event' # "guess" /\ Cardinality(Missing)>1 /\ timer # {} /\ Cardinality(a)>1
+           IF ~reveal /\ Cardinality(Missing)>1 /\ timer # {} /\ Cardinality(a)>1
            THEN outstanding \cap o ELSE Last(outstanding,o,a)
 
 Guess(p,hit) ==
