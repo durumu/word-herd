@@ -1,0 +1,58 @@
+name: Installed Word Herd header
+on:
+  push:
+    branches: [test/pwa-blur]
+permissions:
+  contents: read
+jobs:
+  safari:
+    runs-on: macos-26
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Boot an iPhone
+        run: |
+          xcodebuild -version
+          device=$(xcrun simctl list devices available -j | python3 -c '
+          import json,sys
+          devices=json.load(sys.stdin)["devices"]
+          for runtime in sorted(devices,reverse=True):
+              phones=[p for p in devices[runtime] if p["name"].startswith("iPhone")]
+              if phones:
+                  phone=next((p for p in phones if p["name"] in ["iPhone 16","iPhone 17"]),phones[0])
+                  print(runtime,phone["name"],file=sys.stderr)
+                  print(phone["udid"])
+                  break')
+          test -n "$device"
+          echo "DEVICE=$device" >> "$GITHUB_ENV"
+          xcrun simctl boot "$device"
+          command -v xcodegen || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+      - name: Install and compare status bars
+        working-directory: ios-check
+        run: |
+          cd ..
+          npm ci
+          npm run build:client
+          node ios-check/fixture.mjs
+          python3 -u -m http.server 8118 --bind 127.0.0.1 --directory fixture >server.log 2>&1 &
+          trap 'cat ../server.log' EXIT
+          cd ios-check
+          xcodegen generate
+          xcrun simctl bootstatus "$DEVICE" -b
+          xcrun simctl ui "$DEVICE" appearance dark
+          xcodebuild test -project SafariCheck.xcodeproj -scheme SafariCheck \
+            -destination "platform=iOS Simulator,id=$DEVICE" \
+            -parallel-testing-enabled NO -resultBundlePath Run.xcresult
+      - name: Export installed screenshots
+        if: always()
+        run: xcrun xcresulttool export attachments --path ios-check/Run.xcresult --output-path shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pwa
+          path: |
+            shots/*.png
+            shots/manifest.json
+          retention-days: 1
