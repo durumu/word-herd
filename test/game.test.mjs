@@ -338,6 +338,20 @@ test('eleven seats, balanced side grids and rematch in the same room', () => {
     assert(!/>YOU<|>\d\s*\/\s*6</.test(svg))
   }
 })
+test('sleeping sheep reflect each away player’s solve even before the row reveals', () => {
+  const s = create(3)
+  const [me, winner, waiting] = s.players
+  guess(s, 1, s.answer)
+  disconnect(s, winner, 2)
+  disconnect(s, waiting, 3)
+  const state = view(s, me, 16000)
+  const { svg } = render(390, 664, state, 16000)
+  assert.deepEqual(
+    [...svg.matchAll(/href="#sleeping-sheep" fill="([^"]+)"/g)].map((m) => m[1]),
+    ['#63dfa1', '#ffec80']
+  )
+})
+
 test('disconnected players have an Away removal overlay without a countdown at every board size', () => {
   for (const n of [2, 6, 11]) {
     const s = create(n)

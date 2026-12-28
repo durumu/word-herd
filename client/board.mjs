@@ -278,7 +278,7 @@ export function render(w, h, state, now = Date.now()) {
         cx - sheepH * 0.59,
         start - gap - sheepH,
         sheepH / 90,
-        '<use href="#sleeping-sheep" color="' + white + '"/>'
+        `<use href="#sleeping-sheep" fill="${player.solved ? '#63dfa1' : yellow}" color="${white}"/>`
       )
       const buttonY = start + awaySize + gap
       const buttonW = Math.min(94, bw * 0.92)
