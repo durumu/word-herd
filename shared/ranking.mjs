@@ -12,10 +12,11 @@ export function activeStandings(standings, players) {
 // rooms and new rooms use exactly the same scoring rule.
 export function rankedScores(standings, players = standings) {
   const scores = activeStandings(standings, players).map(
-    ({ id, name, wins, played, solved, guesses, previousRank }) => ({
+    ({ id, name, wins, played, solved, guesses, streak, previousRank }) => ({
       id,
       name,
       wins,
+      streak,
       played,
       previousRank,
       average: (guesses + 7 * (played - solved)) / played,

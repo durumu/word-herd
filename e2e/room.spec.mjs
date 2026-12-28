@@ -114,6 +114,7 @@ test('two mobile players join, reconnect, finish, and start a rematch', async ({
     const remove = page.getByRole('button', { name: /Remove disconnected player Gold.*Away/ })
     await expect(remove).toHaveCount(0)
     await expect(remove).toBeVisible({ timeout: 20000 })
+    await expect(page.locator('#board-art use[href="#sleeping-sheep"]')).toBeVisible()
     await guest.goto(invite)
     await expect(guest.locator('#game')).toBeVisible()
     await guess(guest, 'AALII')
@@ -146,6 +147,7 @@ test('two mobile players join, reconnect, finish, and start a rematch', async ({
     }
     for (const p of [page, guest]) {
       await expect(button(p, 'Next game')).toBeVisible()
+      await expect(p.locator('#live')).toContainText(/after (AAHED|AALII)/)
       await expect(p.locator('#game > svg text').filter({ hasText: '🥇' })).toHaveCount(2)
       await button(p, 'Leaderboard').tap()
       await expect(p.locator('#scores tbody tr')).toHaveCount(2)
@@ -461,10 +463,11 @@ test('a confirmed solve celebrates once, reactions follow the sender and reconne
   const standings = players.map(({ id, name }, i) => ({
     id,
     name,
-    played: 2,
-    solved: 2,
-    guesses: i + 5,
-    wins: i === 2 ? 0 : 1,
+    played: 3,
+    solved: 3,
+    guesses: i + 8,
+    wins: i === 2 ? 0 : 3,
+    streak: i === 2 ? 0 : 3,
     previousRank: [3, 1, 2][i],
   }))
   const result = {
@@ -472,6 +475,11 @@ test('a confirmed solve celebrates once, reactions follow the sender and reconne
     round: 3,
     answer: 'CRANE',
     photoFinish: { count: 2, guesses: 2 },
+    recap: {
+      openings: { Blue: 8, Mint: 8, Gold: 8 },
+      best: ['Blue', 'Mint'].map((id) => ({ id, word: 'CRANE', bits: 3 })),
+      worst: [{ id: 'Gold', word: 'SLATE', bits: 1 }],
+    },
     standings,
   }
   snapshot(result)
@@ -481,6 +489,10 @@ test('a confirmed solve celebrates once, reactions follow the sender and reconne
   await expect(page.locator('.same-brain small')).toHaveText('Blue and Mint')
   await expect(page.locator('.big-move')).toContainText('🚀 Big Move!')
   await expect(page.locator('.big-move small')).toHaveText('Blue ▲2')
+  await expect(page.locator('.guess-awards')).toContainText('Best · Blue · CRANE +1 · 3.00 bits')
+  await expect(page.locator('.guess-awards')).toContainText('Worst · Gold · SLATE · 1.00 bits')
+  await expect(page.locator('#live')).toContainText('Very easy · 8 left after STONE')
+  await expect(page.locator('#board text').filter({ hasText: '🔥' })).toHaveCount(2)
   const boxes = await page
     .locator('.game-results > div')
     .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()))
@@ -496,6 +508,8 @@ test('a confirmed solve celebrates once, reactions follow the sender and reconne
   await button(page, 'Leaderboard').tap()
   await expect(page.locator('.game-results')).toHaveCount(0)
   expect(await page.evaluate(() => window.buzzes)).toBe(1)
+  await expect(page.locator('#scores tbody')).toContainText('Blue 🥇🔥')
+  await expect(page.locator('#second-guesses')).toContainText('Mint · CRANE')
   await button(page, 'Done').tap()
 
   // The winner solved before the final player, so this must work even

@@ -1,3 +1,4 @@
+import { gameRecap } from './recap.mjs'
 import { subscription } from './push.mjs'
 import { reactions } from '../shared/reactions.mjs'
 import {
@@ -158,9 +159,10 @@ export class RoomSession {
     // catch-up, timeout, rematch): write a full checkpoint before broadcasting.
     const jobs = [this.schedule(now)]
     if (!copies || failed) jobs.push(this.ctx.storage.put('room', checkpoint(s, this.alarmAt)))
+    const recap = gameRecap(s)
     for (const [ws, me] of recipients) {
       try {
-        ws.send(JSON.stringify(view(s, me, now, includeScores)))
+        ws.send(JSON.stringify(view(s, me, now, includeScores, recap)))
       } catch {
         /* close handler owns disconnect */
       }

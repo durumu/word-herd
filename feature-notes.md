@@ -14,6 +14,14 @@ Target 0.65 bits before catch-up help. Among ranked players the target ranges fr
 
 For simultaneous timeouts, average the targets and aim for at most 80% of the human ceiling before rounding to a feasible number of remaining answers. Pick distinct words of equal information where possible. Different histories can make exact equality impossible. Prefer consistent guesses and possible answers among close matches, with random selection within each tier.
 
+## Finished games
+
+The difficulty under the selected board is based on the number of answers matching the first row, including automatic openers. Very easy, easy, medium, hard and very hard are quintiles over the 2,315 × 2,314 distinct opener–answer pairs. The first four buckets end at 29, 87, 178 and 377 possibilities.
+
+Compare only manual second guesses by actual information gained from that player's first row. Share ties, skip awards without a difference and never label a solve the worst. The leaderboard shows all tied names and words until the next game.
+
+A flame marks three or more consecutive room wins, including ties. A loss or sitting out a whole game breaks the streak. Neither the awards nor difficulty change the standings.
+
 ## Disconnections
 
 Hold disconnected seats for 30 minutes. After 15 continuous seconds offline, disconnected boards show the time away and a **Remove?** button anyone can use. If every player eligible for the running countdown is away, pause it and resume with the remaining time when someone eligible returns.

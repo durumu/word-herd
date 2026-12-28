@@ -7,6 +7,27 @@ export function medalSuffix(rank) {
   return medal ? '\u00a0' + medal : ''
 }
 
+export function nameSuffix({ rank, streak }) {
+  const medal = medalSuffix(rank)
+  return streak >= 3 ? (medal || '\u00a0') + '🔥' : medal
+}
+
+export function secondGuesses(room, compact = false) {
+  const lines = []
+  for (const key of ['best', 'worst']) {
+    const guesses = room.recap?.[key]
+    if (!guesses?.length) continue
+    const entries = guesses.map(
+      ({ id, word }) => room.players.find((p) => p.id === id).name + ' · ' + word
+    )
+    const title = key === 'best' ? 'Best' : 'Worst'
+    const detail =
+      compact && entries.length > 1 ? entries[0] + ' +' + (entries.length - 1) : entries.join(', ')
+    lines.push(title + ' · ' + detail + ' · ' + guesses[0].bits.toFixed(2) + ' bits')
+  }
+  return lines
+}
+
 export function showScores(dialog, room) {
   const body = dialog.querySelector('tbody')
   const rows = rankedScores(room.standings, room.players).map((entry) => {
@@ -14,7 +35,7 @@ export function showScores(dialog, room) {
     if (entry.id === room.players[0].id) row.setAttribute('aria-current', 'true')
     for (const value of [
       entry.rank ?? '—',
-      entry.name + medalSuffix(entry.rank),
+      entry.name + nameSuffix(entry),
       entry.played,
       entry.wins,
       entry.average?.toFixed(2) ?? '—',
@@ -32,5 +53,15 @@ export function showScores(dialog, room) {
     return row
   })
   body.replaceChildren(...rows)
+  const recap = dialog.querySelector('#second-guesses')
+  const lines = secondGuesses(room)
+  recap.hidden = !lines.length
+  recap.querySelector('div').replaceChildren(
+    ...lines.map((line) => {
+      const p = document.createElement('p')
+      p.textContent = line
+      return p
+    })
+  )
   if (!dialog.open) dialog.showModal()
 }

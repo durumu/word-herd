@@ -618,6 +618,19 @@ button:focus {
   letter-spacing: -0.015em;
   margin-top: 0.16em;
 }
+.guess-awards {
+  background: #d4eaff;
+  color: #123350;
+}
+#second-guesses {
+  font-size: 0.92rem;
+  line-height: 1.4;
+}
+#second-guesses p {
+  color: var(--muted);
+  margin: 0.4em 0 0;
+  overflow-wrap: anywhere;
+}
 .same-brain {
   background: #e1d3ff;
   color: #332058;

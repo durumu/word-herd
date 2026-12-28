@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { rankedScores, medalSuffix } from '../client/scoreboard.mjs'
+import { rankedScores, medalSuffix, nameSuffix } from '../client/scoreboard.mjs'
 
 test('rank by average including seven per miss, then wins, then list unranked seats', () => {
   const a = { id: 'a', name: 'Blue', played: 3, solved: 2, guesses: 5, wins: 2 }
@@ -135,4 +135,29 @@ test('the current seats determine ranks without deleting the returning player’
     ]
   )
   assert.equal(rows()[0].average, 2)
+})
+
+test('flames start on win three including ties, reset on a loss or skipped game and ignore historical wins', async () => {
+  const { finishGame } = await import('../server/standings.mjs')
+  const [a, b] = ['A', 'B'].map((id) => ({ id, name: id, words: ['CRANE'] }))
+  const room = {
+    answer: 'CRANE',
+    players: [a, b],
+    standings: [{ id: 'A', name: 'A', played: 5, solved: 5, wins: 5, guesses: 5 }],
+  }
+  const badges = () =>
+    rankedScores(room.standings, room.players).map((row) => nameSuffix(row).includes('🔥'))
+  for (let i = 1; i <= 4; i++) {
+    finishGame(room)
+    assert.deepEqual(badges(), [i >= 3, i >= 3])
+  }
+  b.words = ['STONE', 'CRANE']
+  finishGame(room)
+  assert.deepEqual(badges(), [true, false])
+  room.players = [b]
+  finishGame(room)
+  room.players.push(a)
+  assert.deepEqual(badges(), [false, false])
+  assert.equal(room.standings[0].wins, 10)
+  assert.equal(nameSuffix({ rank: 4, streak: 3 }).trim(), '🔥')
 })

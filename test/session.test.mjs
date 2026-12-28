@@ -616,7 +616,7 @@ test('rename and rejoin keep the same score and turn without sharing a token or 
   assert.equal(back.data.standings.length, 2)
   assert.deepEqual(
     b.data.standings.find((r) => r.id === back.auth.id),
-    { id: back.auth.id, name: 'Returned', played: 1, wins: 1, solved: 1, guesses: 1 }
+    { id: back.auth.id, name: 'Returned', played: 1, wins: 1, solved: 1, guesses: 1, streak: 1 }
   )
   await f.send(a, { type: 'rename', name: 'Stale' }, 80)
   assert(a.data.error)

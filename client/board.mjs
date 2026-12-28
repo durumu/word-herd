@@ -1,15 +1,24 @@
 import { layout } from './layout.mjs'
-import { medalSuffix, rankedScores } from './scoreboard.mjs'
+import { nameSuffix, rankedScores } from './scoreboard.mjs'
 import { clockPhase } from '../shared/turn.mjs'
 const clueNames = { g: 'correct', y: 'misplaced', n: 'absent' }
 const escapeText = (s) =>
   String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
-// Truncate only the name, leaving the earned medal intact on narrow boards.
+// Truncate only the name, leaving the medal and streak intact on narrow boards.
 function fit(name, max, suffix = '') {
   const chars = Array.from(name)
-  const limit = Math.max(2, max - (suffix ? 2 : 0))
+  const limit = Math.max(2, max - Array.from(suffix).length)
   const text = chars.length > limit ? chars.slice(0, limit - 1).join('') + '…' : name
   return text + suffix
+}
+// Quintiles of feedback bucket size over all distinct pairs of answer-list
+// words. Rating the actual opener also works for manual dictionary guesses.
+export function difficulty(left) {
+  if (left <= 29) return 'Very easy'
+  if (left <= 87) return 'Easy'
+  if (left <= 178) return 'Medium'
+  if (left <= 377) return 'Hard'
+  return 'Very hard'
 }
 // Brief connection drops leave the board visible and inspectable.
 const awayDelayMs = 15_000
@@ -78,8 +87,8 @@ export function render(w, h, state, now = Date.now()) {
   const end = state.stage === 'over'
   // Reorder the display only. Seat zero in the server view is always us.
   const players = state.players.slice()
-  const medals = new Map(
-    rankedScores(state.standings ?? [], players).map(({ id, rank }) => [id, medalSuffix(rank)])
+  const badges = new Map(
+    rankedScores(state.standings ?? [], players).map((entry) => [entry.id, nameSuffix(entry)])
   )
   const selected = players.findIndex((p) => p.id === state.watching && watchable(state, p, now))
   if (selected > 0) [players[0], players[selected]] = [players[selected], me]
@@ -156,12 +165,12 @@ export function render(w, h, state, now = Date.now()) {
       hit('rename', 'Rename ' + player.name, x, y, bw, nameTarget)
       svg += '<g class="my-name">'
     }
-    const medal = medals.get(player.id) ?? ''
+    const suffix = badges.get(player.id) ?? ''
     if (large) {
       svg += label(
         x + bw / 2,
         nameY,
-        fit(player.name, Math.floor((bw - (own ? 0 : 38)) / 13), medal),
+        fit(player.name, Math.floor((bw - (own ? 0 : 38)) / 13), suffix),
         desktop ? 20 : 16,
         own ? white : green,
         700,
@@ -177,7 +186,8 @@ export function render(w, h, state, now = Date.now()) {
         : Math.max(10, Math.min(14, bw / 5.2, nameH * 0.79))
       const max = Math.max(4, Math.floor(nameW / (fs * 0.7)))
       const parts = player.name.split(' ')
-      const split = nameH >= 26 && parts.length > 1 && player.name.length + (medal ? 2 : 0) > max
+      const split =
+        nameH >= 26 && parts.length > 1 && player.name.length + Array.from(suffix).length > max
       if (split) {
         const lineSize = desktop ? Math.min(fs, (nameH - 3) / 2) : fs
         const lineLength = Math.floor(nameW / (lineSize * 0.7))
@@ -192,7 +202,7 @@ export function render(w, h, state, now = Date.now()) {
         svg += label(
           x + bw / 2,
           nameY + lineSize * 0.67,
-          fit(parts.slice(1).join(' '), lineLength, medal),
+          fit(parts.slice(1).join(' '), lineLength, suffix),
           lineSize,
           late ? warning : white,
           600
@@ -201,7 +211,7 @@ export function render(w, h, state, now = Date.now()) {
         svg += label(
           x + bw / 2,
           nameY + 0.5,
-          fit(player.name, max, medal),
+          fit(player.name, max, suffix),
           fs,
           late ? warning : 'var(--text, #d7dce6)',
           600
@@ -259,10 +269,17 @@ export function render(w, h, state, now = Date.now()) {
       const top = y + nameH,
         height = bh - nameH,
         cx = x + bw / 2
-      const btnH = Math.min(30, height * 0.44, bw * 0.39)
-      const awaySize = Math.min(22, (bw * 1.4) / away.length, height * 0.36)
-      const gap = Math.min(10, height * 0.09)
-      const start = top + (height - awaySize - gap - btnH) / 2
+      const btnH = Math.min(30, height * 0.34, bw * 0.39)
+      const awaySize = Math.min(22, (bw * 1.4) / away.length, height * 0.23)
+      const gap = Math.min(8, height * 0.06)
+      const sheepH = Math.min(49, height * 0.29, bw * 0.58)
+      const start = top + (height - awaySize - btnH + sheepH) / 2
+      svg += group(
+        cx - sheepH * 0.59,
+        start - gap - sheepH,
+        sheepH / 90,
+        '<use href="#sleeping-sheep" color="' + white + '"/>'
+      )
       const buttonY = start + awaySize + gap
       const buttonW = Math.min(94, bw * 0.92)
       svg += label(cx, start + awaySize / 2, away, awaySize, white, 750)
@@ -332,18 +349,22 @@ export function render(w, h, state, now = Date.now()) {
     if (finalSeconds) svg += '</g>'
   }
   const god = message === 'GOD MODE'
-  const subline = god && waiting
-  if (god) {
+  const left = end && state.recap?.openings[players[0].id]
+  const subline =
+    left && message === status
+      ? difficulty(left) + ' · ' + left + ' left after ' + players[0].words[0]
+      : god && waiting
+  if (god || subline) {
     const cx = (actionX + keyboardX + (timed ? 80 : 0)) / 2
     svg += label(
       cx,
       statusY - (subline ? 9 : 0),
       message,
       Math.min(subline ? 14 : 16, statusSize),
-      green,
-      800,
+      god ? green : white,
+      god ? 800 : 650,
       'middle',
-      1.3
+      god ? 1.3 : 0
     )
     if (subline)
       svg += label(

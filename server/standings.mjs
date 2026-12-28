@@ -8,6 +8,10 @@ export function finishGame(room) {
   for (const { id, rank } of rankedScores(room.standings, room.players)) {
     if (rank) room.standings.find((entry) => entry.id === id).previousRank = rank
   }
+  // Sitting out a whole game breaks the streak, but keeps the room totals.
+  for (const entry of room.standings) {
+    if (!room.players.some((p) => p.id === entry.id)) entry.streak = 0
+  }
   const results = room.players.map((player) => ({
     player,
     guesses: player.words.includes(room.answer) ? player.words.length : null,
@@ -22,6 +26,7 @@ export function finishGame(room) {
       room.standings.push(entry)
     }
     entry.played++
+    entry.streak = guesses === best ? (entry.streak ?? 0) + 1 : 0
     if (guesses !== null) {
       entry.solved++
       entry.guesses += guesses

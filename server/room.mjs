@@ -1,4 +1,5 @@
 import { activeStandings } from '../shared/ranking.mjs'
+import { gameRecap } from './recap.mjs'
 import { finishGame } from './standings.mjs'
 import {
   canGuess,
@@ -103,10 +104,10 @@ function validName(s, name, me) {
 // from writing to a new seat, even if it belongs to the same browser.
 function removeSeat(s, player) {
   s.players = s.players.filter((p) => p !== player)
-  const { id, token, words, pending, auto } = player
+  const { id, token, words, pending, auto, autoSecond } = player
   if (s.standings?.some((row) => row.id === id) || words.length || pending) {
     s.returning ??= {}
-    s.returning[token] = { id, words, pending, auto }
+    s.returning[token] = { id, words, pending, auto, autoSecond }
   }
 }
 export function join(s, token, name, now, prefill) {
@@ -127,6 +128,7 @@ export function join(s, token, name, now, prefill) {
     words: [],
     pending: '',
     auto: -1,
+    autoSecond: false,
     connection: online(),
     prefill: prefill !== false,
   }
@@ -140,6 +142,7 @@ export function join(s, token, name, now, prefill) {
   else if (saved?.words) {
     player.words = saved.words
     player.auto = saved.auto
+    player.autoSecond = saved.autoSecond
     if (saved.pending) {
       if (player.words.length < s.round || s.stage === 'over') player.words.push(saved.pending)
       else player.pending = saved.pending
@@ -171,6 +174,7 @@ function startGame(s) {
   for (const p of s.players) {
     p.words = []
     p.pending = p.prefill === false ? '' : s.previous
+    p.autoSecond = false
     p.auto = -1
   }
 }
@@ -240,6 +244,7 @@ export function advance(s, now) {
       const guesses = timeoutGuesses(s, timedOut)
       timedOut.forEach((p, i) => {
         p.auto = p.words.length
+        if (p.auto === 1) p.autoSecond = true
         submit(s, p, guesses[i], now)
       })
     }
@@ -322,7 +327,7 @@ function playerView(s, p, me, canSeeWords) {
   }
 }
 
-export function view(s, me, now, joining = false) {
+export function view(s, me, now, joining = false, recap = gameRecap(s)) {
   // Hide a shared countdown while this player is still choosing an opener.
   const clock = (me.words.length || me.pending) && s.clock.kind !== 'paused' ? s.clock : stopped()
   const canSeeWords = s.stage === 'over' || inGodMode(s, me)
@@ -336,6 +341,7 @@ export function view(s, me, now, joining = false) {
     idleSeconds: s.idleSeconds,
     previous: s.previous,
     photoFinish: s.photoFinish,
+    recap,
     answer: s.stage === 'over' ? s.answer : undefined,
     standings:
       (joining || s.stage === 'over') && s.standings

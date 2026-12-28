@@ -1,5 +1,5 @@
 import { Clock, createElement } from 'lucide'
-import { rankedScores } from '../shared/ranking.mjs'
+import { rankedScores, secondGuesses } from './scoreboard.mjs'
 
 // A solve is a transition, not a property of the first snapshot after joining.
 export function newlySolved(before, after) {
@@ -34,7 +34,7 @@ export function gameResults(before, after) {
     histories.get(key).push(p)
   }
   const sameBrains = [...histories.values()].filter((group) => group.length > 1)
-  return { winners, bigMoves, sameBrains }
+  return { winners, bigMoves, sameBrains, guesses: secondGuesses(after, true) }
 }
 
 const names = (players) => new Intl.ListFormat('en-US').format(players.map((p) => p.name))
@@ -104,7 +104,7 @@ export class BoardEffects {
   clearClue() {
     this.remove(clueToast)
   }
-  showResults({ winners, bigMoves, sameBrains }, me) {
+  showResults({ winners, bigMoves, sameBrains, guesses }, me) {
     const stack = document.createElement('div')
     stack.className = 'game-results'
     function banner(kind, title, lines = []) {
@@ -124,8 +124,13 @@ export class BoardEffects {
       banner('big-move', '🚀 Big Move!', [
         bigMoves.map((p) => p.name + ' ▲' + p.movement).join(' · '),
       ])
+    if (guesses.length) banner('guess-awards', 'Second guesses', guesses)
     if (!stack.childElementCount) return
-    const duration = 2500 + winners.length * 300 + (sameBrains.length + bigMoves.length) * 650
+    const duration =
+      2500 +
+      guesses.length * 950 +
+      winners.length * 300 +
+      (sameBrains.length + bigMoves.length) * 650
     this.add(resultBanner, stack, Math.min(6500, duration))
   }
   show(player, { emoji } = {}) {

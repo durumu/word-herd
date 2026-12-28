@@ -15,7 +15,8 @@ import {
   checkpoint,
   upgradeRoom,
 } from '../server/room.mjs'
-import { render } from '../client/board.mjs'
+import { render, difficulty } from '../client/board.mjs'
+import { secondGuesses } from '../client/scoreboard.mjs'
 function create(n = 3) {
   const s = emptyRoom('AVYK', 0)
   for (let i = 0; i < n; i++) join(s, 'token' + i, 'Friend ' + i, 0)
@@ -349,12 +350,13 @@ test('disconnected players have an Away removal overlay without a countdown at e
     ]) {
       const state = view(s, s.players[0], 0)
       const before = render(w, h, state, 14999)
-      assert.doesNotMatch(before.svg, /Away|Remove\?/)
+      assert.doesNotMatch(before.svg, /Away|Remove\?|#sleeping-sheep/)
       assert.doesNotMatch(before.svg, /<clipPath/)
       assert(!before.controls.some((c) => c.action.startsWith('kick-')))
       const { stats, controls, svg } = render(w, h, state, 15000)
       assert.equal(svg.match(/>Remove\?</g)?.length, n - 1)
       assert.equal(svg.match(/>Away 15s</g)?.length, n - 1)
+      assert.equal(svg.match(/#sleeping-sheep/g)?.length, n - 1)
       assert.doesNotMatch(svg, />54s</)
       for (const { index, x, y, bw, bh } of stats.slice(1)) {
         assert(svg.includes(`<clipPath id="away-${index}">`))
@@ -699,4 +701,77 @@ test('scoreboard counts ties, misses and solves and resets for another room', ()
   assert.equal(stats(c).played, 2)
   assert.equal(stats(c).wins, 1)
   assert.equal(create(1).standings, undefined)
+})
+
+test('difficulty follows the selected opener and only manual second guesses earn awards at game end', () => {
+  const s = create(3)
+  const [a, b, c] = s.players
+  const screen = (watching) => render(390, 664, { ...view(s, a, 10), watching }, 10)
+  guess(s, 0, 'CRANE')
+  guess(s, 1, 'STONE')
+  guess(s, 2, 'CRANE')
+  guess(s, 0, 'EVICT')
+  guess(s, 1, 'STONE')
+  guess(s, 2, 'EVICT')
+  assert.equal(view(s, a, 4).recap, undefined)
+  assert.equal(view(s, b, 4).recap, undefined)
+  guess(s, 1, 'EVICT')
+  const result = view(s, b, 5)
+  const count = (word) => answers.filter((w) => score(word, w) === score(word, s.answer)).length
+  assert.deepEqual(result.recap.openings, {
+    [a.id]: count('CRANE'),
+    [b.id]: count('STONE'),
+    [c.id]: count('CRANE'),
+  })
+  assert.equal(screen().subline, 'Very easy · 20 left after CRANE')
+  assert.equal(screen(b.id).subline, 'Medium · 106 left after STONE')
+  assert.deepEqual(
+    result.recap.best.map((g) => g.id),
+    [a.id, c.id]
+  )
+  assert.equal(result.recap.best[0].bits, Math.log2(count('CRANE')))
+  assert.deepEqual(result.recap.worst, [{ id: b.id, word: 'STONE', bits: 0 }])
+  assert.match(secondGuesses(result)[0], /Friend 0 · EVICT, Friend 2 · EVICT/)
+  assert.deepEqual([1, 29, 30, 87, 88, 178, 179, 377, 378].map(difficulty), [
+    'Very easy',
+    'Very easy',
+    'Easy',
+    'Easy',
+    'Medium',
+    'Medium',
+    'Hard',
+    'Hard',
+    'Very hard',
+  ])
+  act(s, a, { type: 'start' }, 11)
+  assert.equal(view(s, a, 11).recap, undefined)
+  for (let i = 0; i < 3; i++) guess(s, i, s.answer, 12)
+  assert.equal(view(s, b, 12).recap.openings[b.id], count('EVICT'))
+  assert.deepEqual(secondGuesses(view(s, b, 12)), [])
+})
+
+test('a timeout on row two stays ineligible after another timeout, rejoin and checkpoint', () => {
+  let s = create(3)
+  for (let i = 0; i < 3; i++) guess(s, i, 'STONE')
+  guess(s, 0, 'EVICT', 2)
+  guess(s, 1, 'CLOUD', 2)
+  advance(s, s.clock.deadline)
+  guess(s, 1, 'EVICT', 70000)
+  advance(s, s.clock.deadline)
+  assert.equal(s.players[2].auto, 2)
+  act(s, s.players[2], { type: 'leave' }, 140000)
+  s = upgradeRoom(structuredClone(checkpoint(s, 0)))
+  const back = join(s, 'token2', 'Back', 140001)
+  assert.equal(back.autoSecond, true)
+  const { best, worst } = view(s, back, 140002).recap
+  assert.deepEqual(
+    best.map((g) => g.word),
+    ['EVICT']
+  )
+  assert.deepEqual(
+    worst.map((g) => g.word),
+    ['CLOUD']
+  )
+  act(s, back, { type: 'start' }, 140003)
+  assert.equal(back.autoSecond, false)
 })
