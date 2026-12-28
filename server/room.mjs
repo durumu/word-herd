@@ -8,8 +8,9 @@ import {
   defaultIdleSeconds,
   clockPhase,
 } from '../shared/turn.mjs'
+import { timeoutGuesses } from './timeout.mjs'
 import { answers } from './words.mjs'
-import { pick, score, clueError, timeoutWord, dictionary } from './rules.mjs'
+import { pick, score, clueError, dictionary } from './rules.mjs'
 
 // Other failures (a late packet, for example) aren't word validation errors.
 class InvalidGuess extends Error {
@@ -87,13 +88,6 @@ export function disconnect(s, p, now) {
 const needsGuess = (s, p) => canGuess(turnState(s, p, solved(s, p)))
 const missing = (s) => s.players.filter((p) => needsGuess(s, p))
 
-export function timeoutHelp(s, p) {
-  // Only revealed solves count. A pending guess should give nothing away.
-  const others = s.players.filter((other) => other !== p)
-  const finished = others.filter((other) => solved(s, other)).length
-  const behind = Math.min(1, (s.round - p.words.length) / 3)
-  return Math.max(behind, finished / Math.max(1, others.length))
-}
 export const host = (s) => s.players.find((p) => !isAway(p))
 function validName(s, name, me) {
   name = typeof name === 'string' ? name.trim().replace(/\s+/g, ' ') : ''
@@ -242,14 +236,11 @@ export function advance(s, now) {
       (p) => canTimeOut(p) && (clock.kind !== 'last' || clock.id === p.id)
     )
     if (timedOut.length) {
-      // Choose once before advancing anyone, even if some are catching up.
-      const words = timedOut.flatMap((p) => p.words)
-      const help = timedOut.reduce((sum, p) => sum + timeoutHelp(s, p), 0) / timedOut.length
-      const word = timeoutWord(words, s.answer, dictionary, help)
-      for (const p of timedOut) {
+      const guesses = timeoutGuesses(s, timedOut)
+      timedOut.forEach((p, i) => {
         p.auto = p.words.length
-        submit(s, p, word, now)
-      }
+        submit(s, p, guesses[i], now)
+      })
     }
     s.clock = stopped()
     left = missing(s)

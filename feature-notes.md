@@ -1,10 +1,18 @@
 # Word Herd game rules
 
+## On rails
+
+A manual guess must reproduce the colors of **every** earlier row when treated as the answer. This includes gray letters, forbidden positions and upper bounds from repeated letters. A timer pick can conflict with old clues, but later manual guesses must respect the feedback it produces. Run `node scripts/check-rails.mjs` locally for an exhaustive comparison against an independent scorer.
+
 ## Last player
 
-Each player’s first guess is untimed, including when joining mid-game. An automatically submitted opener counts as the first guess. Starting with guess two, the default last-player timer is 60 seconds. A timeout spends one guess on an unused legal word and never selects the answer. Players who time out together get the same word, chosen using their combined guess histories and average catch-up help. Prefer guesses consistent with prior feedback. If the answer is the only consistent option, minimize conflicts. When clue consistency and hint quality tie, prefer a word from the possible-answer list. Break remaining ties randomly.
+Each player’s first guess is untimed, including when joining mid-game. An automatically submitted opener counts as the first guess. Starting with guess two, the default last-player timer is 60 seconds. A timeout spends one guess and never selects the answer.
 
-Use the greater of the fraction of opponents who have solved and the number of rounds behind divided by three, capped at one. Timeout assistance counts only solves revealed to the group. At zero assistance, target no new hits 60% of the time and one new yellow 40% of the time. At full assistance, target one new green 50% of the time, two new yellows 25%, and one new yellow 25%. Interpolate between these rates. Prefer testing at most three previously untried letters. These are preferences, since the dictionary and prior clues can rule out a target.
+Measure the information revealed on each board as `log2(possible answers before / possible answers after)` using the 2,315 equally weighted answers and that player's previous feedback. Aim below the least informative human submission on the current row. Never exceed it. A zero-bit submission forces zero bits, even if the only way to do that is to reuse a guess. Without a human submission there is no ceiling.
+
+Target 0.65 bits before catch-up help. Among ranked players the target ranges from 0.4 bits for first place to 0.9 for last, with the same target for ties. Unranked players and fully tied rooms stay neutral. Add up to one bit based on the greater of the fraction of opponents who have revealed solves and the number of rows behind divided by three.
+
+For simultaneous timeouts, average the targets and aim for at most 80% of the human ceiling before rounding to a feasible number of remaining answers. Pick distinct words of equal information where possible. Different histories can make exact equality impossible. Prefer consistent guesses and possible answers among close matches, with random selection within each tier.
 
 ## Disconnections
 

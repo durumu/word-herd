@@ -1,8 +1,10 @@
+import { timeoutHelp, timeoutGuesses, targetBits } from '../server/timeout.mjs'
+import { answerPool } from '../server/information.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { answers, guesses } from '../server/words.mjs'
-import { dictionary, timeoutWord, score, clueError } from '../server/rules.mjs'
+import { dictionary, score, clueError } from '../server/rules.mjs'
 import {
   advance,
   disconnect,
@@ -10,7 +12,6 @@ import {
   view,
   emptyRoom,
   act,
-  timeoutHelp,
   checkpoint,
   upgradeRoom,
 } from '../server/room.mjs'
@@ -120,23 +121,51 @@ test('per-player On rails setting, legal non-answer timeout, exact duplicate fee
   assert.equal(s.round, 2)
   assert.equal(score('BELLE', 'LEVEL'), 'ngyyy')
 })
-test('timeouts avoid the answer and prioritize consistent feedback', () => {
-  const word = timeoutWord(['ELECT'], 'EVICT', ['EVICT', 'EDICT', 'EJECT', 'STONE'])
-  assert.equal(word, 'EDICT')
-  assert.notEqual(timeoutWord(['ELECT', 'EDICT'], 'EVICT'), 'EVICT')
-})
-test('timeout hints prefer possible answers only when clue and hint scores tie', () => {
-  const hint = (pool, roll = 0) => timeoutWord([], 'EVICT', pool, 0, () => roll)
-  // Each pair gives no hits and tests the same number of distinct letters.
-  assert.equal(hint(['ABAKA', 'FLUFF']), 'FLUFF')
-  assert.equal(hint(['AARGH', 'ALARM']), 'ALARM')
-  // An exact difficulty match outranks a more familiar but weaker match.
-  assert.equal(hint(['ALARM', 'ABAKA']), 'ABAKA')
-  assert.equal(hint(['EVICT', 'ABAKA']), 'ABAKA')
-  assert.equal(hint(['FLUFF', 'KAYAK']), 'FLUFF')
-  assert.equal(hint(['FLUFF', 'KAYAK'], 0.55), 'KAYAK')
+test('On rails replays all rows, including yellows, gray positions and duplicate limits', () => {
+  const s = create(1)
+  s.answer = 'STEIN'
+  guess(s, 0, 'REFER')
+  assert.equal(score('REFER', s.answer), 'nynnn')
+  for (const [word, reason] of [
+    ['THEME', /Use only one E/],
+    ['CREST', /Remove R/],
+    ['HEIST', /Move E out of slot 2/],
+    ['FLUFF', /Include E|Remove F/],
+  ]) {
+    assert.throws(() => guess(s, 0, word, 2, true), reason)
+    assert.deepEqual(s.players[0].words, ['REFER'])
+  }
+  guess(s, 0, 'CHESS', 3, true)
+  assert.throws(() => guess(s, 0, 'THOSE', 4, true))
+  guess(s, 0, 'STEIN', 5, true)
+  assert.equal(s.stage, 'over')
+  assert.equal(clueError(['REFER'], 'STEIN', 'STEIN'), '')
+  assert.equal(clueError(['REFER'], 'SLOPE', 'STEIN'), '')
+  assert.match(clueError(['REFER'], 'SLOES', 'STEIN'), /slot 4/)
 })
 
+test('all dictionary guesses agree with every row and with the information index', () => {
+  for (const [answer, words] of [
+    ['STEIN', ['REFER', 'CHESS']],
+    ['LEVEL', ['BELLE', 'EERIE']],
+    ['EVICT', ['CRAFT']],
+    ['SHEEP', ['PEEPS', 'SEEDS']],
+  ]) {
+    const pool = answerPool(answer, words)
+    const possible = []
+    for (const guess of dictionary) {
+      const legal = words.every((w) => score(w, guess) === score(w, answer))
+      assert.equal(!clueError(words, guess, answer), legal, guess)
+      if (legal) possible.push(guess)
+    }
+    const remaining = answers.filter((w) => possible.includes(w))
+    assert.equal(pool.size, remaining.length)
+    for (const word of dictionary) {
+      const survivors = remaining.filter((w) => score(word, w) === score(word, answer))
+      assert.equal(pool.gain(word), Math.log2(remaining.length / survivors.length), word)
+    }
+  }
+})
 test('reconnect, removal, timer configuration, room capacity, host transfer', () => {
   const s = create(6)
   for (let i = 0; i < 6; i++) guess(s, i, 'CRANE', 0)
@@ -386,21 +415,23 @@ test('late player catches up from row one, rejoins and gets all six guesses', ()
   act(s, s.players[0], { type: 'start' }, 100)
   assert.deepEqual(p.words, [s.previous])
 })
-test('the same timeout word goes to the live row and a player catching up', () => {
+test('timeout help is matched for the live row and a player catching up', () => {
   const { s, p } = lateEntry()
   guess(s, 2, 'STONE', 5)
   assert.equal(s.clock.kind, 'group')
-  const used = new Set([...p.words, ...s.players[1].words, s.answer])
+  const late = answerPool(s.answer, p.words)
+  const live = answerPool(s.answer, s.players[1].words)
   advance(s, s.clock.deadline)
   assert.equal(p.auto, 1)
   assert.equal(s.players[1].auto, 2)
   assert.equal(s.players[0].pending, 'LEMON')
-  assert.equal(p.words[1], s.players[1].pending)
+  assert.notEqual(p.words[1], s.players[1].pending)
+  assert(Math.abs(late.gain(p.words[1]) - live.gain(s.players[1].pending)) < 0.1)
   assert(dictionary.has(p.words[1]))
-  assert(!used.has(p.words[1]))
+  assert.notEqual(p.words[1], s.answer)
 })
 
-test('a full room gets a single shared timeout guess after distinct openers', () => {
+test('a full room gets distinct guesses with similar bits after different openers', () => {
   const openers = [
     'CRANE',
     'STUNG',
@@ -418,14 +449,14 @@ test('a full room gets a single shared timeout guess after distinct openers', ()
   openers.forEach((word, i) => guess(s, i, word))
   advance(s, s.clock.deadline)
   assert.equal(s.round, 2)
-  const word = s.players[0].words[1]
-  assert(dictionary.has(word))
-  assert(!openers.includes(word))
-  assert.notEqual(word, s.answer)
-  for (const p of s.players) {
-    assert.equal(p.words[1], word)
+  const gains = s.players.map((p) => {
+    const [first, word] = p.words
+    assert(dictionary.has(word) && word !== s.answer && word !== first)
     assert.equal(p.auto, 1)
-  }
+    return answerPool(s.answer, [first]).gain(word)
+  })
+  assert.equal(new Set(s.players.map((p) => p.words[1])).size, 11)
+  assert(Math.max(...gains) - Math.min(...gains) < 0.1)
 })
 
 test('last player timer resolves one catch-up row at a time, never an entire backlog', () => {
@@ -478,28 +509,62 @@ test('timeout help follows revealed solves and falls as a late player catches up
   guess(room, 2, 'STONE')
   assert.equal(timeoutHelp(room, late), 0)
 })
-test('timeout choices shift from weak guesses to modest hints without selecting the answer', () => {
-  const pool = ['EVICT', 'FLUFF', 'TATTY', 'TEETH', 'EDICT', 'STILT', 'EXPEL']
-  const patterns = (help) =>
-    Array.from({ length: 100 }, (_, i) => {
-      const random = () => (i + 0.5) / 100
-      const w = timeoutWord([], 'EVICT', pool, help, random)
-      assert(dictionary.has(w) && w !== 'EVICT')
-      return [...score(w, 'EVICT')]
-        .filter((t) => t !== 'n')
-        .sort()
-        .join('')
-    })
-  for (const [help, expected] of [
-    [0, [60, 40, 0, 0]],
-    [1, [0, 25, 25, 50]],
-  ]) {
-    const rows = patterns(help)
-    assert.deepEqual(
-      ['', 'y', 'yy', 'g'].map((pattern) => rows.filter((r) => r === pattern).length),
-      expected
-    )
+test('identical guesses get exact gain parity on different timeout words', () => {
+  const s = create(11)
+  for (let i = 0; i < 11; i++) guess(s, i, 'STONE')
+  advance(s, s.clock.deadline)
+  const pool = answerPool(s.answer, ['STONE'])
+  const words = s.players.map((p) => p.words[1])
+  assert.equal(new Set(words).size, 11)
+  assert.equal(new Set(words.map((w) => pool.gain(w))).size, 1)
+  const sameGain = answers.filter((w) => pool.gain(w) === pool.gain(words[0]))
+  assert.equal(
+    words.filter((w) => answers.includes(w)).length,
+    Math.min(sameGain.length, words.length)
+  )
+})
+
+test('timeouts are strictly below the weakest timely gain or tied at zero', () => {
+  const s = create(4)
+  for (let i = 0; i < 4; i++) guess(s, i, 'STONE')
+  const pool = answerPool(s.answer, ['STONE'])
+  for (const timely of ['FLUFF', 'STONE']) {
+    s.players[0].pending = 'ELITE'
+    s.players[1].pending = timely
+    const guesses = timeoutGuesses(s, s.players.slice(2))
+    assert.notEqual(guesses[0], guesses[1])
+    for (const word of guesses) {
+      assert.notEqual(word, s.answer)
+      assert(pool.gain(word) < pool.gain('ELITE'))
+      if (timely === 'STONE') assert.equal(pool.gain(word), 0)
+      else assert(pool.gain(word) < pool.gain(timely))
+    }
   }
+})
+
+test('leader gets fewer bits, tied ranks match, new players start neutral, and catch-up helps', () => {
+  const s = create(4)
+  const [a, b, c, d] = s.players
+  for (let i = 0; i < 4; i++) guess(s, i, 'STONE')
+  const neutral = targetBits(s, d)
+  s.standings = [a, b, c].map(({ id, name }, i) => ({
+    id,
+    name,
+    wins: 1,
+    played: 1,
+    solved: 1,
+    guesses: i ? 4 : 2,
+  }))
+  assert(targetBits(s, a) < neutral)
+  assert.equal(targetBits(s, d), neutral)
+  assert(targetBits(s, b) > neutral)
+  assert.equal(targetBits(s, b), targetBits(s, c))
+  const pool = answerPool(s.answer, ['STONE'])
+  const gain = (p) => pool.gain(timeoutGuesses(s, [p])[0])
+  const ordinary = gain(a)
+  assert(ordinary < gain(b))
+  s.round += 3
+  assert(gain(a) > ordinary)
 })
 test('after a manual opener, repeated timeouts spend distinct guesses and cannot win', () => {
   const s = create(2)

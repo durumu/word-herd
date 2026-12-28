@@ -31,7 +31,7 @@ Run `npx playwright install chromium --only-shell` once, then `npm run test:brow
 ## How it works
 
 - [The Worker](server/worker.mjs) serves the game and invite previews, creates room codes, and routes WebSockets to one SQLite-backed Durable Object per room.
-- [Room rules](server/room.mjs) control joins, timers, guesses, rematches, and the information each player receives. [Scoring](server/rules.mjs) handles repeated letters, the “On rails” setting, and timeout guesses.
+- [Room rules](server/room.mjs) control joins, timers, guesses, rematches, and the information each player receives. [Scoring](server/rules.mjs) handles repeated letters, the “On rails” setting, and clue validation. [Timeout picks](server/timeout.mjs) balance [information gain](server/information.mjs) across players.
 - [The session](server/session.mjs) checkpoints completed rows and durable changes. In buffered mode, pending guesses are copied to authenticated WebSocket attachments. If all connections disappear before a checkpoint, returning browsers can replay their own receipts. Losing those receipts too can require resubmitting an unrevealed guess.
 - [The browser](client/main.mjs) manages controls and local preferences. [Connection handling](client/connection.mjs) tracks reconnects. [The board](client/board.mjs) renders the game as SVG.
 
