@@ -383,6 +383,7 @@ test('a confirmed solve celebrates once, reactions follow the sender and reconne
     pending: '',
   }))
   let socket
+  let pings = 0
   const snapshot = (extra = {}) =>
     socket.send(
       JSON.stringify({
@@ -407,6 +408,10 @@ test('a confirmed solve celebrates once, reactions follow the sender and reconne
   })
   await page.routeWebSocket('**/api/room/HERD', (ws) => {
     ws.onMessage((raw) => {
+      if (raw === 'ping') {
+        pings++
+        return ws.send('pong')
+      }
       const m = JSON.parse(raw)
       if (m.type === 'join') {
         const initial = !socket
@@ -506,7 +511,12 @@ test('a confirmed solve celebrates once, reactions follow the sender and reconne
     expect(box.bottom).toBeLessThan(664)
   }
   await expect(page.locator('#game')).not.toContainText('Photo finish')
-  await page.clock.fastForward(60000)
+  // Advance one heartbeat at a time so the room stays connected for rematches.
+  for (let i = 0; i < 4; i++) {
+    const previous = pings
+    await page.clock.fastForward(15000)
+    await expect.poll(() => pings).toBeGreaterThan(previous)
+  }
   await expect(page.locator('.game-results')).toHaveCSS('opacity', '1')
   await page.locator('.same-brain small').tap()
   await expect(page.locator('.game-results')).toHaveCount(0)
@@ -530,6 +540,7 @@ test('a confirmed solve celebrates once, reactions follow the sender and reconne
         i === winner ? p : { ...p, solved: false, words: ['STONE'], rows: ['nnngg'] }
       )
     snapshot({ game, players: boards, round: 2 })
+    await expect(button(page, 'Next game')).toHaveCount(0)
     await expect(page.locator('.winner-banner')).toHaveCount(0)
     const loser = 1 - winner
     boards[loser] = { ...players[2], id: boards[loser].id, name: boards[loser].name }
