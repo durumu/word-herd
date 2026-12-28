@@ -93,7 +93,7 @@ test('GOD MODE reveals other boards only to confirmed solvers and resets on rema
   assert.equal(view(s, me, 11).players[1].words, undefined)
   assert.notEqual(screen(me).message, 'GOD MODE')
 })
-test('individual hard mode, legal non-answer timeout, exact duplicate feedback', () => {
+test('per-player On rails setting, legal non-answer timeout, exact duplicate feedback', () => {
   const s = create(2)
   guess(s, 0, 'ELECT')
   guess(s, 1, 'CRAFT')
