@@ -25,8 +25,13 @@ final class Zoom: XCTestCase {
             print(safari.debugDescription.prefix(4000))
             return XCTFail("Name field not ready")
         }
-        field.tap()
-        field.typeText("Tester\n")
+        // A first-launch Safari tip can absorb the first tap.
+        for _ in 0..<3 {
+            field.tap()
+            if safari.keyboards.firstMatch.waitForExistence(timeout: 2) { break }
+        }
+        save("focused")
+        safari.typeText("Tester\n")
         let a = web.buttons["A"].firstMatch
         if !a.waitForExistence(timeout: 5) {
             let create = web.buttons["Create a game"].firstMatch
