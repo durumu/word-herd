@@ -258,7 +258,7 @@ export class RoomSession {
       s.expires = now + (s.players.length ? 12 * 3600000 : s.standings?.length ? seatGrace : 0)
     } catch (err) {
       if (!auth) ws.close(4001, String(err.message).slice(0, 90))
-      else ws.send(JSON.stringify({ error: err.message, action }))
+      else ws.send(JSON.stringify({ error: err.message, action, invalidGuess: err.invalidGuess }))
       if (!due) return
     }
     await this.publish(now, { buffer, includeScores: !auth || action === 'rename' })

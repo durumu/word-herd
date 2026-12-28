@@ -69,20 +69,21 @@
       <div class="sr" id="summary"></div>
       <div id="effects" role="status"></div>
       <div id="controls"></div>
+      <div id="rename" hidden>
+        <input
+          id="new-name"
+          aria-label="Your name"
+          aria-describedby="rename-error"
+          autocomplete="nickname"
+          enterkeyhint="done"
+          spellcheck="false"
+          maxlength="14"
+        />
+        <span role="alert" id="rename-error"></span>
+      </div>
       <div class="sr" id="live" role="status"></div>
       <div class="sr" id="timer" role="timer"></div>
     </main>
-    <dialog id="rename" aria-labelledby="rename-title">
-      <form id="rename-form">
-        <div class="bar">
-          <label for="new-name" id="rename-title">Your name</label>
-          <button class="plain" type="button" id="cancel-rename">Cancel</button>
-        </div>
-        <input id="new-name" autocomplete="nickname" required maxlength="14" />
-        <span role="alert" id="rename-error"></span>
-        <button class="primary" type="submit" id="save-name">Save</button>
-      </form>
-    </dialog>
     <dialog id="reactions" aria-labelledby="reaction-title">
       <div class="bar">
         <strong id="reaction-title">React</strong>
@@ -92,7 +93,7 @@
     </dialog>
     <dialog id="scores" aria-labelledby="score-title">
       <div class="bar">
-        <strong id="score-title">Scoreboard</strong>
+        <strong id="score-title">Leaderboard</strong>
         <button class="plain" id="close-scores">Done</button>
       </div>
       <table>

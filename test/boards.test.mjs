@@ -152,7 +152,7 @@ test('rename, inspect and reaction targets stay separate through a tie', async (
   }
 })
 
-test('desktop boards stay square and controls stay clear from solo to eleven players', () => {
+test('tablet and desktop boards stay square and controls stay clear from solo to eleven players', () => {
   const s = emptyRoom('PLAY', 0)
   const overlaps = (a, b) =>
     a.x < b.x + b.width - 0.01 &&
@@ -163,6 +163,18 @@ test('desktop boards stay square and controls stay clear from solo to eleven pla
     join(s, crypto.randomUUID(), 'Player ' + n, 0)
     const state = view(s, s.players[0], 0)
     for (const [w, h] of [
+      [500, 300],
+      [594, 368],
+      [678, 340],
+      [871, 525],
+      [951, 543],
+      [951, 585],
+      [512, 960],
+      [669, 825],
+      [768, 1024],
+      [834, 1100],
+      [1024, 1220],
+      [1194, 834],
       [600, 540],
       [640, 810],
       [720, 900],
@@ -180,12 +192,20 @@ test('desktop boards stay square and controls stay clear from solo to eleven pla
       const [main, ...others] = stats
       const key = (name) => controls.find((c) => c.action === name)
       const center = main.x + main.bw / 2
-      assert(Math.abs(center - (key('Q').x + key('P').x + key('P').width) / 2) < 0.01)
-      if (n !== 2) assert.equal(center, w / 2)
-      assert.equal(others.filter((b) => b.x < center).length, n === 2 ? 0 : Math.floor(n / 2))
+      const keyboardCenter = (key('Q').x + key('P').x + key('P').width) / 2
+      const sideways = h < 540 || (h <= 620 && w >= 1.5 * h)
+      if (sideways) {
+        assert(key('Q').x > main.x + main.bw)
+        assert(others.every((b) => b.x > main.x + main.bw && b.y + b.bh < key('Q').y))
+      } else {
+        const tablet = h > 1.08 * w || w < 600
+        assert(Math.abs(keyboardCenter - (tablet ? w / 2 : center)) < 0.01)
+        if (n !== 2) assert.equal(center, w / 2)
+        assert.equal(others.filter((b) => b.x < center).length, n === 2 ? 0 : Math.floor(n / 2))
+      }
       const grids = stats.map(({ x, y, bw, bh, tw, th }) => {
         assert.equal(tw, th)
-        assert(tw >= 8 && tw <= main.tw)
+        assert(tw >= (h < 340 ? 4 : h < 420 ? 6 : 8) && tw <= main.tw, [w, h, n, tw].join(' '))
         return { x, y, width: bw, height: bh }
       })
       const all = [...grids, ...controls.filter((c) => c.action !== 'rename')]

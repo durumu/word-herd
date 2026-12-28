@@ -2,6 +2,15 @@ import { finishGame } from './standings.mjs'
 import { canGuess, turnState, timerOptions, clockPhase } from '../shared/turn.mjs'
 import { answers } from './words.mjs'
 import { pick, score, clueError, timeoutWord, dictionary } from './rules.mjs'
+
+// Other failures (a late packet, for example) aren't word validation errors.
+class InvalidGuess extends Error {
+  constructor(reason, message) {
+    super(message)
+    this.invalidGuess = reason
+  }
+}
+
 export const seatGrace = 30 * 60 * 1000
 const quietPeriod = 120000
 const stopped = () => ({ kind: 'off' })
@@ -237,10 +246,10 @@ export function act(s, p, m, now) {
   } else if (m.type === 'guess') {
     if (!needsGuess(s, p) || s.game !== m.game || p.words.length !== m.round)
       throw Error('Guess already resolved.')
-    if (!dictionary.has(m.word)) throw Error('Word not in list')
+    if (!dictionary.has(m.word)) throw new InvalidGuess('dictionary', 'Word not in list')
     if (m.hard) {
       const error = clueError(p.words, m.word, s.answer)
-      if (error) throw Error(error)
+      if (error) throw new InvalidGuess('clue', error)
     }
     submit(s, p, m.word, now)
   } else throw Error('Unknown action')

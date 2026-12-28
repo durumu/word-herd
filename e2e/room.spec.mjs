@@ -88,7 +88,8 @@ test('two mobile players join, reconnect, finish, and start a rematch', async ({
     await button(page, 'Clear').tap()
     await guess(page, 'AAHED')
     await expect(page.locator('#live')).toContainText('Waiting for Gold')
-    await expect.poll(() => page.evaluate(() => window.misses)).toContain('AAHED')
+    await expect(page.locator('.miss')).toHaveCount(0)
+    expect(await page.evaluate(() => window.misses)).not.toContain('AAHED')
     expect(await guest.evaluate(() => window.misses)).toEqual([])
     await expect(guest.locator('#timer')).toBeEmpty()
     const a = button(guest, 'A')
@@ -116,6 +117,8 @@ test('two mobile players join, reconnect, finish, and start a rematch', async ({
     await guest.goto(invite)
     await expect(guest.locator('#game')).toBeVisible()
     await guess(guest, 'AALII')
+    await expect(button(guest, 'Enter')).toBeEnabled()
+    await expect(guest.locator('.miss')).toHaveCount(0)
     for (let row = 1; row < 6; row++) {
       await guess(page, 'AAHED')
       await guess(guest, 'AALII')
@@ -123,7 +126,7 @@ test('two mobile players join, reconnect, finish, and start a rematch', async ({
     for (const p of [page, guest]) {
       await expect(button(p, 'Next game')).toBeVisible()
       await expect(p.locator('#game > svg text').filter({ hasText: '🥇' })).toHaveCount(2)
-      await button(p, 'Scoreboard').tap()
+      await button(p, 'Leaderboard').tap()
       await expect(p.locator('#scores tbody tr')).toHaveCount(2)
       await expect(p.locator('#scores tbody tr td:last-child')).toHaveText(['7.00', '7.00'])
       await expect(p.locator('#scores tbody tr td:first-child')).toHaveText(['1', '1'])
@@ -131,7 +134,7 @@ test('two mobile players join, reconnect, finish, and start a rematch', async ({
       await button(p, 'Done').tap()
       await expect(p.locator('#summary')).toContainText('Gold')
     }
-    await button(page, 'Scoreboard').tap()
+    await button(page, 'Leaderboard').tap()
     await button(guest, 'Next game').tap()
     for (const p of [page, guest]) {
       await expect(button(p, 'Next game')).toHaveCount(0)
@@ -142,16 +145,17 @@ test('two mobile players join, reconnect, finish, and start a rematch', async ({
     }
     await page.reload()
     await expect(page.locator('#game > svg text').filter({ hasText: '🥇' })).toHaveCount(2)
-    await button(page, 'Scoreboard').tap()
+    await button(page, 'Leaderboard').tap()
     await expect(page.locator('#scores tbody tr td:last-child')).toHaveText(['7.00', '7.00'])
     await expect(page.locator('#scores')).toBeVisible()
     await button(page, 'Done').tap()
     await button(guest, 'Rename Gold').tap()
     await guest.locator('#new-name').fill('Blue')
-    await button(guest, 'Save').tap()
+    await guest.locator('#new-name').press('Enter')
     await expect(guest.locator('#rename-error')).toContainText('taken')
     await guest.locator('#new-name').fill('Mint')
-    await button(guest, 'Save').tap()
+    await guest.locator('#new-name').blur()
+    await expect(guest.locator('#new-name')).toBeHidden()
     await expect(page.locator('#summary')).toContainText('Mint')
     await button(guest, 'Settings').tap()
     await button(guest, 'Leave room').tap()
@@ -160,7 +164,7 @@ test('two mobile players join, reconnect, finish, and start a rematch', async ({
     await guest.goto(invite)
     await expect(guest.locator('#name')).toHaveValue('Mint')
     await button(guest, 'Join').tap()
-    await button(guest, 'Scoreboard').tap()
+    await button(guest, 'Leaderboard').tap()
     await expect(guest.locator('#scores tbody tr')).toHaveCount(2)
     const seat = guest.locator('#scores tr[aria-current]')
     await expect(seat).toContainText('Mint')
@@ -186,7 +190,7 @@ test('tapping outside each dialog dismisses it without typing or leaving a focus
   await button(guest, 'Join').click()
   await expect(button(page, 'React')).toBeVisible()
   const key = await button(page, 'Z').boundingBox()
-  for (const action of ['React', 'Settings', 'Scoreboard', 'Rename Blue']) {
+  for (const action of ['React', 'Settings', 'Leaderboard']) {
     await button(page, action).tap()
     const panel = page.getByRole('dialog')
     const close = panel.locator('.plain')
@@ -194,12 +198,21 @@ test('tapping outside each dialog dismisses it without typing or leaving a focus
     await expect(close).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     await panel.tap({ position: { x: 9, y: 36 } })
     await expect(panel).toBeVisible()
-    if (action === 'Rename Blue') await page.locator('#new-name').fill('Unsaved')
     await page.touchscreen.tap(key.x + key.width / 2, key.y + key.height / 2)
     await expect(panel).toHaveCount(0)
     await expect(page.locator('#live')).not.toContainText('Current guess')
   }
+  await button(page, 'Rename Blue').tap()
+  const editor = page.getByRole('textbox', { name: 'Your name' })
+  await expect(editor).toBeFocused()
+  await expect(editor).toHaveValue('Blue')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.keyboard.type('Unsaved')
+  await expect(editor).toHaveValue('Unsaved')
+  await editor.press('Escape')
+  await expect(editor).toBeHidden()
   await expect(button(page, 'Rename Blue')).toBeVisible()
+  await expect(page.locator('#live')).not.toContainText('Current guess')
   await button(page, 'React').tap()
   await button(page, 'Applause').focus()
   await page.keyboard.press('Shift+Tab')
@@ -274,6 +287,10 @@ test('a confirmed solve celebrates once, reactions follow the sender and reconne
         socket = ws
         if (initial) snapshot()
       }
+      if (m.type === 'guess' && m.hard && m.word === 'PLANT')
+        ws.send(
+          JSON.stringify({ action: 'guess', invalidGuess: 'clue', error: 'Keep E in slot 5' })
+        )
       if (m.type === 'reaction') ws.send(JSON.stringify({ ...m, id: 'Blue' }))
     })
   })
@@ -282,6 +299,15 @@ test('a confirmed solve celebrates once, reactions follow the sender and reconne
   await button(page, 'Join').tap()
   await expect(page.locator('#game')).toBeVisible()
   await expect(button(page, 'React')).toBeVisible()
+  await button(page, 'Settings').tap()
+  await page.locator('#hard').check()
+  await button(page, 'Done').tap()
+  await guess(page, 'PLANT')
+  await expect(page.locator('.clue-toast')).toHaveText('Keep E in slot 5')
+  await expect(page.locator('.miss rect')).toHaveCount(5)
+  await expect(page.locator('#live')).toContainText('Current guess P L A N T')
+  await button(page, 'Clear').tap()
+  await expect(page.locator('.clue-toast')).toHaveCount(0)
   await guess(page, 'CRANE')
   expect(await page.evaluate(() => window.buzzes)).toEqual(0)
   Object.assign(players[0], { solved: true, words: ['STONE', 'CRANE'], rows: ['nnngg', 'ggggg'] })
@@ -318,7 +344,7 @@ test('a confirmed solve celebrates once, reactions follow the sender and reconne
   await expect(page.locator('#game')).not.toContainText('Photo finish')
   await expect(page.locator('.tie')).toHaveCount(0)
   snapshot(result)
-  await button(page, 'Scoreboard').tap()
+  await button(page, 'Leaderboard').tap()
   await expect(page.locator('.tie')).toHaveCount(0)
   expect(await page.evaluate(() => window.buzzes)).toBe(1)
 })
@@ -362,6 +388,31 @@ test('installed iPhone layout keeps a solid top edge and fits eleven players', a
   await page.locator('#name').fill('Player 0')
   await button(page, 'Join').tap()
   await expect(button(page, 'Settings')).toBeVisible()
+  for (const [width, height] of [
+    [382, 580],
+    [678, 340],
+    [594, 368],
+    [669, 825],
+    [951, 543],
+    [834, 1194],
+    [1194, 834],
+    [512, 960],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await expect.poll(async () => (await page.locator('#game').boundingBox()).width).toBe(width)
+    const label = button(page, 'Leaderboard').getByText('Leaderboard', { exact: true })
+    await expect(label).toBeVisible({ visible: width >= 720 })
+    await expect
+      .poll(async () => {
+        const key = await button(page, 'Enter').boundingBox()
+        return key.y + key.height
+      })
+      .toBeLessThanOrEqual(height)
+    await button(page, 'A').tap()
+    await expect(page.locator('#live')).toContainText('Current guess A')
+    await button(page, 'Clear').tap()
+  }
   for (const [height, inset, expected] of [
     [844, 47, 79],
     [797, 0, 12],
@@ -386,7 +437,7 @@ test('installed iPhone layout keeps a solid top edge and fits eleven players', a
       .toBeLessThanOrEqual(height - 34)
     expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(height)
   }
-  await button(page, 'Scoreboard').tap()
+  await button(page, 'Leaderboard').tap()
   await expect(page.locator('#scores')).toBeVisible()
   await page.locator('#scores').press('Escape')
   for (const player of players.slice(1)) Object.assign(player, { solved: true, rows: ['ggggg'] })
@@ -463,6 +514,13 @@ test('desktop and split windows reflow live rooms without moving input off the m
       const enter = await button(page, 'Enter').boundingBox()
       expect(enter.y + enter.height).toBeLessThanOrEqual(height)
       await expect(page.locator('#live')).toContainText('Current guess B A')
+    }
+    for (const name of ['Leaderboard', 'Settings']) {
+      const header = button(page, name)
+      await expect(header.getByText(name, { exact: true })).toBeVisible()
+      await header.click()
+      await expect(page.getByRole('dialog', { name })).toBeVisible()
+      await button(page, 'Done').click()
     }
     await button(page, 'L').click()
     await expect(page.locator('#live')).toContainText('Current guess B A L')

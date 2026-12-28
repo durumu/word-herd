@@ -95,6 +95,21 @@ async function fixture(n = 3) {
   return f
 }
 
+test('only dictionary and On rails rejections mark an invalid guess', async () => {
+  const f = await fixture(1)
+  const [a] = f.sockets
+  await f.guess(a, 'ELECT')
+  const guess = { type: 'guess', game: f.state.game, round: 1, hard: true }
+  await f.send(a, { ...guess, word: 'ZZZZZ' })
+  assert.equal(a.data.invalidGuess, 'dictionary')
+  await f.send(a, { ...guess, word: 'PIVOT' })
+  assert.equal(a.data.invalidGuess, 'clue')
+  assert.equal(a.data.error, 'Keep E in slot 1')
+  await f.send(a, { ...guess, word: 'PIVOT', round: 0 })
+  assert.equal(a.data.invalidGuess, undefined)
+  assert.deepEqual(f.state.players[0].words, ['ELECT'])
+})
+
 async function afterOpener(n = 3) {
   const f = await fixture(n)
   for (const ws of f.sockets) await f.guess(ws, 'AALII', 20)

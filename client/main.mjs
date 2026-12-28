@@ -13,6 +13,7 @@ const $ = (id) => document.getElementById(id),
   dialog = $('settings'),
   scores = $('scores')
 const rename = $('rename'),
+  nameField = $('new-name'),
   picker = $('reactions')
 const effects = new BoardEffects($('effects'))
 const icons = { scores: Trophy, settings: Settings, react: SmilePlus }
@@ -69,7 +70,8 @@ function fail(message) {
   watching = null
   notice = ''
   effects.clear()
-  for (const el of [dialog, scores, rename, picker]) if (el.open) el.close()
+  closeRename()
+  for (const el of [dialog, scores, picker]) if (el.open) el.close()
   show('home')
   data = null
   $('error').textContent = message
@@ -127,18 +129,38 @@ for (const key of ['hard', 'colorBlind', 'prefill']) {
 $('seconds').onchange = () => send({ type: 'timer', seconds: Number($('seconds').value) })
 $('close').onclick = () => dialog.close()
 $('close-scores').onclick = () => scores.close()
+// Keep the native editor outside the SVG so redraws preserve the caret.
 function openRename() {
-  $('new-name').value = data.players[0].name
-  $('rename-error').textContent = ''
-  rename.showModal()
-  $('new-name').select()
+  nameField.value = data.players[0].name
+  rename.hidden = false
+  nameField.focus({ preventScroll: true })
+  nameField.select()
 }
-$('cancel-rename').onclick = () => rename.close()
-$('rename-form').onsubmit = (e) => {
+function closeRename() {
+  rename.hidden = true
+  nameField.readOnly = false
+  $('rename-error').textContent = ''
+}
+function saveRename() {
+  if (rename.hidden || nameField.readOnly) return
+  const nextName = nameField.value.trim().replace(/\s+/g, ' ')
+  if (!nextName || nextName === data.players[0].name) return closeRename()
+  if (!send({ type: 'rename', name: nextName })) return closeRename()
+  nameField.readOnly = true
+}
+nameField.oninput = () => {
+  $('rename-error').textContent = ''
+}
+nameField.onblur = () => {
+  if (!$('rename-error').textContent) saveRename()
+  closeRename()
+}
+nameField.onkeydown = (e) => {
+  if (e.isComposing || !['Escape', 'Enter'].includes(e.key)) return
   e.preventDefault()
-  const nextName = $('new-name').value.trim()
-  if (nextName === data.players[0].name) return rename.close()
-  if (send({ type: 'rename', name: nextName })) $('save-name').disabled = true
+  e.stopPropagation()
+  if (e.key === 'Escape') closeRename()
+  else saveRename()
 }
 $('cancel-reaction').onclick = () => picker.close()
 for (const [emoji, description] of reactions) {
@@ -196,26 +218,44 @@ function paint() {
   effects.place(art.stats)
   if (!online()) {
     if (picker.open) picker.close()
-    if (rename.open) rename.close()
+    closeRename()
   }
   const svg = game.querySelector('svg')
   svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h)
   svg.innerHTML = art.svg
   const active = new Set()
-  for (const { action, name, x, y, width, height } of art.controls) {
+  for (const { action, name, x, y, width, height, labeled } of art.controls) {
     active.add(action)
+    if (action === 'rename') {
+      const editorWidth = Math.max(160, Math.min(width, 260))
+      Object.assign(rename.style, {
+        left: Math.max(4, Math.min(w - editorWidth - 4, x + (width - editorWidth) / 2)) + 'px',
+        top: y + 'px',
+        width: editorWidth + 'px',
+        height: height + 'px',
+        fontSize: height > 32 ? '20px' : '16px',
+      })
+    }
     if (!buttons.has(action)) {
       const b = document.createElement('button')
       if (icons[action]) {
         b.className = 'icon-button'
         b.title = name
-        b.append(createElement(icons[action], { 'aria-hidden': 'true' }))
+        const face = document.createElement('span')
+        face.append(createElement(icons[action], { 'aria-hidden': 'true' }))
+        if (action === 'scores' || action === 'settings') {
+          const label = document.createElement('span')
+          label.textContent = name
+          face.append(label)
+        }
+        b.append(face)
       }
       b.onclick = () => press(action)
       $('controls').append(b)
       buttons.set(action, b)
     }
     const b = buttons.get(action)
+    b.classList.toggle('labeled', labeled)
     b.setAttribute('aria-label', name)
     b.disabled = inputKey(action) ? !canType() : !online() && ['rename', 'next'].includes(action)
     Object.assign(b.style, {
@@ -260,7 +300,10 @@ function press(key) {
   }
   if (key.startsWith('kick-')) return kick(key.slice(5))
   if (!canType()) return
-  if (miss?.row === data.players[0].words.length) miss = null
+  if (miss) {
+    miss = null
+    effects.clearClue()
+  }
   notice = ''
   if (key === 'Enter') {
     const guess = input.submit(prefs.hard)
@@ -306,14 +349,22 @@ function receive(msg, first) {
   }
   if (msg.error) {
     if (msg.action === 'rename') {
-      $('save-name').disabled = false
+      if (rename.hidden) return flash(msg.error)
+      nameField.readOnly = false
+      nameField.select()
       $('rename-error').textContent = msg.error
       return
     }
     if (!msg.action || msg.action === 'guess') {
       const guess = input.request()
-      if (guess) flashMiss(guess.round)
       input.reject()
+      if (guess && msg.invalidGuess) {
+        flashMiss(guess.round)
+        if (msg.invalidGuess === 'clue') {
+          effects.showClue(msg.error)
+          return paint()
+        }
+      }
     }
     flash(msg.error)
     return
@@ -321,8 +372,7 @@ function receive(msg, first) {
   const me = msg.players[0],
     fresh = data?.game !== msg.game
   if (fresh) watching = null
-  const guess = input.request()
-  rememberReceipt(receiptFor(msg, receipt, guess))
+  rememberReceipt(receiptFor(msg, receipt, input.request()))
   input.observe(msg)
   if (fresh) {
     miss = null
@@ -335,14 +385,12 @@ function receive(msg, first) {
   const retry = first && input.request()
   if (retry) connection.send(retry)
   const timedOut = !fresh && me.auto !== data.players[0].auto && me.auto === me.words.length - 1
-  // A miss may be acknowledged while the other players are still guessing,
-  // or already scored if we were last to submit.
-  if (guess && !first && !fresh && !timedOut && !me.solved) {
-    if ((me.pending || me.words[guess.round]) === guess.word) flashMiss(guess.round)
+  if (miss && (me.words.length !== miss.row || me.pending || msg.stage === 'over')) {
+    miss = null
+    effects.clearClue()
   }
   if (first || me.name !== data?.players[0].name) {
-    $('save-name').disabled = false
-    if (rename.open) rename.close()
+    closeRename()
     name = $('name').value = me.name
   }
   const solved = newlySolved(data, msg)
@@ -463,7 +511,7 @@ document.addEventListener('keydown', (e) => {
     game.hidden ||
     dialog.open ||
     scores.open ||
-    rename.open ||
+    e.target === nameField ||
     picker.open ||
     e.ctrlKey ||
     e.metaKey ||

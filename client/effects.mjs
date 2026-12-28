@@ -25,6 +25,7 @@ export function tieMessage(winners, me) {
 }
 
 const tieBanner = Symbol('tie')
+const clueToast = Symbol('clue')
 const solveEmoji = ['🤯', '🔥', '🎯', '😎', '😅', '😮‍💨']
 export const solveBadge = (count) => `IN ${count}! ${solveEmoji[count - 1]}`
 
@@ -52,6 +53,15 @@ export class BoardEffects {
     const timer = setTimeout(() => this.remove(id), duration)
     this.active.set(id, { node, timer })
   }
+  showClue(message) {
+    const node = document.createElement('span')
+    node.className = 'clue-toast'
+    node.textContent = message
+    this.add(clueToast, node, 2700)
+  }
+  clearClue() {
+    this.remove(clueToast)
+  }
   showTie(winners, me) {
     const node = document.createElement('span')
     node.className = 'tie'
@@ -73,6 +83,13 @@ export class BoardEffects {
   place(stats) {
     for (const [id, { node }] of this.active) {
       if (id === tieBanner) continue
+      if (id === clueToast) {
+        const { x, y, bw, nameH } = stats[0]
+        node.style.left = x + bw / 2 + 'px'
+        node.style.top = y + nameH / 2 + 'px'
+        node.style.maxWidth = bw + 'px'
+        continue
+      }
       const board = stats.find((b) => b.id === id)
       if (!board) {
         this.remove(id)

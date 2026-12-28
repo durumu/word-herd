@@ -384,22 +384,35 @@ dialog input[type='checkbox']:checked::before {
   height: 1px;
   overflow: hidden;
 }
-@media (min-aspect-ratio: 1/1) and (max-height: 560px) {
-  main {
-    width: min(100%, 340px);
-  }
-}
 
 #controls .icon-button {
   display: grid;
   place-items: center;
 }
-#controls .icon-button svg {
+#controls .icon-button > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
   width: 36px;
   height: 34px;
-  padding: 6px;
   background: var(--button, #252a32);
   border-radius: 10px;
+  font-size: 15px;
+}
+#controls .icon-button svg {
+  width: 22px;
+  height: 22px;
+}
+#controls .icon-button:not(.labeled) span span {
+  display: none;
+}
+#controls .icon-button.labeled > span {
+  width: calc(100% - 8px);
+}
+#controls .icon-button.labeled svg {
+  width: 19px;
+  height: 19px;
 }
 button:focus {
   outline: none;
@@ -472,17 +485,34 @@ button:focus {
   color: var(--accent);
   font-weight: 700;
 }
-.fall,
-#rename-error {
+.fall {
   color: var(--danger, #ffb4ac);
 }
-#rename-error:empty {
-  display: none;
+#rename {
+  position: absolute;
+  text-align: center;
 }
-#rename label {
+#new-name {
+  width: 100%;
+  height: 100%;
+  font-weight: 700;
+  text-align: center;
+  background: var(--surface, #1b2029);
   border: 0;
-  padding: 0;
-  font-size: 1.3rem;
+  box-shadow: inset 0 -2px var(--accent);
+  border-radius: 6px;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#rename-error:not(:empty) {
+  display: block;
+  margin-top: 4px;
+  padding: 6px;
+  border-radius: 8px;
+  font-size: 14px;
+  background: var(--urgent-bg, #422425);
+  color: var(--urgent, #ffb4ac);
 }
 #choices {
   display: grid;
@@ -539,6 +569,18 @@ button:focus {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+#effects .clue-toast {
+  width: max-content;
+  white-space: normal;
+  text-align: center;
+  background: var(--urgent-bg, #422425);
+  color: var(--urgent, #ffb4ac);
+  padding: 0.5em 0.8em;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  border-radius: 10px;
+}
 #effects .reaction {
   background: var(--surface, #262e3b);
   padding: 0.2em;
@@ -567,15 +609,20 @@ button:focus {
   }
 }
 
-@media (min-width: 600px) and (min-height: 540px) {
+@media (min-width: 500px) {
   main {
     width: min(100%, 1440px);
     height: min(100%, 1100px);
+    min-height: 300px;
   }
-  #controls .icon-button svg {
+  #controls .icon-button > span {
     width: 40px;
     height: 38px;
-    padding: 8px;
+  }
+}
+@media (min-width: 500px) and (orientation: portrait) {
+  main {
+    height: min(100%, 1220px);
   }
 }
 @media (hover: hover) {

@@ -97,8 +97,8 @@ export function render(w, h, state, now = Date.now()) {
   const controls = [],
     stats = [],
     descriptions = []
-  const hit = (action, name, x, y, width, height) =>
-    controls.push({ action, name, x, y, width, height })
+  const hit = (action, name, x, y, width, height, labeled = false) =>
+    controls.push({ action, name, x, y, width, height, labeled })
   let svg = rect(0, 0, w, h, 0, bg)
   const { desktop, head, bar, keyH, keyGap, kb, keyboardX, keyboardW, boards } = layout(
     w,
@@ -138,12 +138,16 @@ export function render(w, h, state, now = Date.now()) {
   )
   // Native buttons hold the two Lucide icons. Keep their full tap areas
   // separate from the adjacent invite link even on a 320px screen.
+  const labeled = w >= 720
   const iconSize = desktop ? 48 : 44
-  hit('scores', 'Scoreboard', w - inset + 4 - 2 * iconSize, 0, iconSize, head)
-  hit('settings', 'Settings', w - inset + 4 - iconSize, 0, iconSize, head)
+  const settingsW = labeled ? 122 : iconSize
+  const scoresW = labeled ? 154 : iconSize
+  const settingsX = w - inset + 4 - settingsW
+  hit('scores', 'Leaderboard', settingsX - scoresW, 0, scoresW, head, labeled)
+  hit('settings', 'Settings', settingsX, 0, settingsW, head, labeled)
   svg += rect(inset, head - 1, w - 2 * inset, 1, 0, line)
 
-  function board(index, { x, y, bw, bh, nameH, gap }) {
+  function board(index, { x, y, bw, bh, nameH, gap, nameW = bw }) {
     const large = index < 0
     const tw = (bw - 4 * gap) / 5,
       th = (bh - nameH - 5 * gap) / 6
@@ -174,12 +178,12 @@ export function render(w, h, state, now = Date.now()) {
       const fs = desktop
         ? Math.max(11, Math.min(17, bw / 7))
         : Math.max(10, Math.min(14, bw / 5.2, nameH * 0.79))
-      const max = Math.max(4, Math.floor(bw / (fs * 0.7)))
+      const max = Math.max(4, Math.floor(nameW / (fs * 0.7)))
       const parts = player.name.split(' ')
       const split = nameH >= 26 && parts.length > 1 && player.name.length + (medal ? 2 : 0) > max
       if (split) {
         const lineSize = desktop ? Math.min(fs, (nameH - 3) / 2) : fs
-        const lineLength = Math.floor(bw / (lineSize * 0.7))
+        const lineLength = Math.floor(nameW / (lineSize * 0.7))
         svg += label(
           x + bw / 2,
           nameY - lineSize * 0.36,
