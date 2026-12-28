@@ -18,6 +18,14 @@ export function tiedWinners(before, after) {
   return after.players.filter((p) => p.solved && p.rows.length === after.photoFinish.guesses)
 }
 
+export function tieMessage(winners, me) {
+  const others = winners.filter((p) => p.id !== me.id).map((p) => p.name)
+  const names = new Intl.ListFormat('en-US').format(others)
+  return others.length < winners.length ? 'Tied with ' + names : names + ' tied for first'
+}
+
+const tieBanner = Symbol('tie')
+
 // Keep effects separate from the SVG, which is repainted on every timer tick.
 // Follow the player if a viewer switches boards during the animation.
 export class BoardEffects {
@@ -35,21 +43,34 @@ export class BoardEffects {
     item.node.remove()
     this.active.delete(id)
   }
-  show(player, { emoji, tied } = {}) {
-    this.remove(player.id)
+  add(id, node, duration) {
+    this.remove(id)
+    node.style.animationDuration = duration + 'ms'
+    this.container.append(node)
+    const timer = setTimeout(() => this.remove(id), duration)
+    this.active.set(id, { node, timer })
+  }
+  showTie(winners, me) {
+    const node = document.createElement('span')
+    node.className = 'tie'
+    node.textContent = tieMessage(winners, me)
+    this.add(tieBanner, node, 2500 + winners.length * 300)
+  }
+  show(player, { emoji } = {}) {
     const node = document.createElement('span')
     node.className = emoji ? 'reaction' : 'got-it'
-    node.textContent = emoji || (tied ? 'TIED!' : 'GOT IT!')
+    const count = player.rows.length
+    node.textContent = emoji || `IN ${count}!`
     node.setAttribute(
       'aria-label',
-      player.name + (emoji ? ' reacted ' + emoji : tied ? ' tied for first!' : ' got it!')
+      player.name +
+        (emoji ? ' reacted ' + emoji : ` solved in ${count} ${count === 1 ? 'guess' : 'guesses'}!`)
     )
-    this.container.append(node)
-    const timer = setTimeout(() => this.remove(player.id), 1800)
-    this.active.set(player.id, { node, timer })
+    this.add(player.id, node, 1800)
   }
   place(stats) {
     for (const [id, { node }] of this.active) {
+      if (id === tieBanner) continue
       const board = stats.find((b) => b.id === id)
       if (!board) {
         this.remove(id)

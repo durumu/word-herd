@@ -162,6 +162,16 @@ test('game ends after six guesses, and back-to-back rounds carry previous soluti
   assert.equal(s.round, 1)
   for (const p of s.players) assert.deepEqual(p.words, ['EVICT'])
 })
+test('a rematch redraws the previous answer even if it comes up twice', (t) => {
+  const s = create(1)
+  s.answer = answers[0]
+  guess(s, 0, s.answer)
+  const draws = [0, 0, 1.5 / answers.length]
+  t.mock.method(Math, 'random', () => draws.shift())
+  act(s, s.players[0], { type: 'start' }, 2)
+  assert.equal(s.previous, answers[0])
+  assert.equal(s.answer, answers[1])
+})
 test('everyone sees final guesses after a loss until a player starts the next game', () => {
   for (const first of ['EVICT', 'CRANE']) {
     const s = create(2),

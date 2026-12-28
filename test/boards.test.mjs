@@ -85,6 +85,15 @@ test('earned medals stay with their players on crowded phone boards and during i
   assert.doesNotMatch(render(390, 664, { ...state, standings: [] }).svg, /[🥇🥈🥉]/u)
 })
 
+test('one tie announcement names the other winners from the viewer’s perspective', async () => {
+  const { tieMessage } = await import('../client/effects.mjs')
+  const [a, b, c, d] = ['Blue', 'Mint', 'Gold', 'Sage'].map((name) => ({ id: name, name }))
+  assert.equal(tieMessage([a, b], a), 'Tied with Mint')
+  assert.equal(tieMessage([a, b, c], b), 'Tied with Blue and Gold')
+  assert.equal(tieMessage([a, b, c, d], c), 'Tied with Blue, Mint, and Sage')
+  assert.equal(tieMessage([a, b, c], d), 'Blue, Mint, and Gold tied for first')
+})
+
 test('rename, inspect and reaction targets stay separate through a tie', async () => {
   const { newlySolved, tiedWinners } = await import('../client/effects.mjs')
   const s = emptyRoom('HILL', 0)

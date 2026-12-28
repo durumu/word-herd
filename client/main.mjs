@@ -334,7 +334,7 @@ function receive(msg, first) {
   for (const player of solved) {
     if (player !== me && !tied.includes(player)) effects.show(player)
   }
-  for (const player of tied) effects.show(player, { tied: true })
+  if (tied.length) effects.showTie(tied, me)
   const won = solved.includes(me)
   // The Worker sends totals at join, rename and game completion, not on each guess.
   msg.standings ??= data?.standings ?? []

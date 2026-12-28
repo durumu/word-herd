@@ -198,8 +198,8 @@ test('a confirmed solve celebrates once, reactions follow the sender and reconne
     name,
     id: name,
     solved: false,
-    words: [],
-    rows: [],
+    words: ['STONE'],
+    rows: ['nnngg'],
     pending: '',
   }))
   let socket
@@ -209,7 +209,7 @@ test('a confirmed solve celebrates once, reactions follow the sender and reconne
         players,
         serverNow: Date.now(),
         game: 1,
-        round: 0,
+        round: 1,
         room: 'HERD',
         seconds: 60,
         stage: 'playing',
@@ -243,16 +243,16 @@ test('a confirmed solve celebrates once, reactions follow the sender and reconne
   await expect(button(page, 'React')).toBeVisible()
   await guess(page, 'CRANE')
   expect(await page.evaluate(() => window.buzzes)).toEqual(0)
-  Object.assign(players[0], { solved: true, words: ['CRANE'], rows: ['ggggg'] })
+  Object.assign(players[0], { solved: true, words: ['STONE', 'CRANE'], rows: ['nnngg', 'ggggg'] })
   snapshot()
   await expect(page.locator('#live')).toContainText('GOD MODE')
   await expect(page.locator('.miss')).toHaveCount(0)
   await expect(page.locator('.got-it')).toHaveCount(0)
   await button(page, 'View board for Mint').tap()
-  Object.assign(players[1], { solved: true, words: ['CRANE'], rows: ['ggggg'] })
+  Object.assign(players[1], { solved: true, words: ['STONE', 'CRANE'], rows: ['nnngg', 'ggggg'] })
   snapshot()
-  await expect(page.locator('.got-it')).toHaveText('GOT IT!')
-  await expect(page.locator('.got-it')).toHaveAttribute('aria-label', 'Mint got it!')
+  await expect(page.locator('.got-it')).toHaveText('IN 2!')
+  await expect(page.locator('.got-it')).toHaveAttribute('aria-label', 'Mint solved in 2 guesses!')
   await button(page, 'React').tap()
   await button(page, 'Applause').tap()
   await expect(page.locator('.reaction')).toHaveText('👏')
@@ -265,16 +265,20 @@ test('a confirmed solve celebrates once, reactions follow the sender and reconne
   expect(socket !== first).toBe(true)
   snapshot()
   await expect(page.locator('#live')).toContainText('GOD MODE')
-  Object.assign(players[2], { solved: true, words: ['STONE', 'CRANE'], rows: ['nnnng', 'ggggg'] })
-  const result = { stage: 'over', round: 2, answer: 'CRANE', photoFinish: { count: 2, guesses: 1 } }
+  Object.assign(players[2], {
+    solved: true,
+    words: ['STONE', 'SLATE', 'CRANE'],
+    rows: ['nnngg', 'nngng', 'ggggg'],
+  })
+  const result = { stage: 'over', round: 3, answer: 'CRANE', photoFinish: { count: 2, guesses: 2 } }
   snapshot(result)
-  await expect(page.locator('.got-it').filter({ hasText: 'TIED!' })).toHaveCount(2)
-  await expect(page.locator('[aria-label="Blue tied for first!"]')).toBeVisible()
+  await expect(page.locator('.got-it')).toHaveText('IN 3!')
+  await expect(page.locator('.tie')).toHaveText('Tied with Mint')
   await expect(page.locator('#game')).not.toContainText('Photo finish')
-  await expect(page.locator('.got-it')).toHaveCount(0)
+  await expect(page.locator('.tie')).toHaveCount(0)
   snapshot(result)
   await button(page, 'Scoreboard').tap()
-  await expect(page.locator('.got-it')).toHaveCount(0)
+  await expect(page.locator('.tie')).toHaveCount(0)
   expect(await page.evaluate(() => window.buzzes)).toBe(1)
 })
 

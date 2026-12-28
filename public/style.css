@@ -496,11 +496,26 @@ dialog input[type='checkbox']:checked::before {
   box-shadow: 0 3px 14px #07102140;
   animation: pop-in 1.8s both;
 }
-.got-it {
+.got-it,
+.tie {
   font-weight: 900;
   color: #082e20;
   background: #86f3bc;
   letter-spacing: -0.035em;
+}
+#effects .tie {
+  left: 50%;
+  top: 33%;
+  width: max-content;
+  max-width: 92%;
+  padding: 0.55em 0.9em;
+  border-radius: 16px;
+  font-size: clamp(15px, 4.5vw, 19px);
+  line-height: 1.3;
+  text-align: center;
+  text-wrap: balance;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 #effects .reaction {
   background: var(--surface, #262e3b);
