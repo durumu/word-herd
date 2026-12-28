@@ -173,10 +173,18 @@ test('two mobile players join, reconnect, finish, and start a rematch', async ({
 
 test('tapping outside each dialog dismisses it without typing or leaving a focus ring', async ({
   page,
+  browser,
 }) => {
   await page.goto('/wordherd')
   await page.locator('#name').fill('Blue')
   await button(page, 'Create a game').tap()
+  await expect(page).toHaveURL(/\/wordherd\/j\/[a-z]{4}$/)
+  // Reactions only appear when there is someone to send them to.
+  const guest = await browser.newPage()
+  await guest.goto(page.url())
+  await guest.locator('#name').fill('Gold')
+  await button(guest, 'Join').click()
+  await expect(button(page, 'React')).toBeVisible()
   const key = await button(page, 'Z').boundingBox()
   for (const action of ['React', 'Settings', 'Scoreboard', 'Rename Blue']) {
     await button(page, action).tap()
@@ -201,6 +209,7 @@ test('tapping outside each dialog dismisses it without typing or leaving a focus
   await expect(cancel).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await page.keyboard.press('Enter')
   await expect(page.getByRole('dialog')).toHaveCount(0)
+  await guest.close()
 })
 
 test('system colors and installation from a room invite', async ({ page }) => {
