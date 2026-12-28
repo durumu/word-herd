@@ -206,7 +206,10 @@ export function render(w, h, state, now = Date.now()) {
         .join(', ')
     })
     descriptions.push((own ? me.name + ', you' : player.name) + '. ' + readout.join('. ') + '.')
-    for (let r = 0; r < 6; r++)
+    for (let r = 0; r < 6; r++) {
+      const pulse = own && state.pulse?.row === r ? state.pulse : null
+      if (pulse)
+        svg += `<g class="miss" style="--duration:${pulse.duration}ms;--delay:-${pulse.elapsed}ms">`
       for (let c = 0; c < 5; c++) {
         const tx = x + c * (tw + gap),
           ty = y + nameH + r * (th + gap)
@@ -228,6 +231,8 @@ export function render(w, h, state, now = Date.now()) {
             800
           )
       }
+      if (pulse) svg += '</g>'
+    }
     const away = awayLabel(player, now)
     if (!own && away && !end) {
       const top = y + nameH,

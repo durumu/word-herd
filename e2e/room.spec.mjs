@@ -63,6 +63,7 @@ test('two mobile players join, reconnect, finish, and start a rematch', async ({
     const code = invite.slice(-4)
     await pinchBoard(page)
     await button(page, 'Settings').tap()
+    await expect(page.getByRole('switch', { name: /^On rails/ })).toBeVisible()
     await expect(page.locator('#seconds')).toHaveValue('60')
     await button(page, 'Done').tap()
 
@@ -72,8 +73,23 @@ test('two mobile players join, reconnect, finish, and start a rematch', async ({
     await guest.locator('#code').press('Enter')
     await expect(guest).toHaveURL(invite)
     await expect(page.locator('#summary')).toContainText('Gold')
+    for (const p of [page, guest]) {
+      await p.evaluate(() => {
+        window.misses = []
+        document.addEventListener('animationstart', (event) => {
+          if (event.animationName === 'miss')
+            window.misses.push(event.target.parentNode.textContent)
+        })
+      })
+    }
+    await guess(page, 'ZZZZZ')
+    await expect(page.locator('#live')).toContainText('Word not in list')
+    await expect.poll(() => page.evaluate(() => window.misses)).toContain('ZZZZZ')
+    await button(page, 'Clear').tap()
     await guess(page, 'AAHED')
     await expect(page.locator('#live')).toContainText('Waiting for Gold')
+    await expect.poll(() => page.evaluate(() => window.misses)).toContain('AAHED')
+    expect(await guest.evaluate(() => window.misses)).toEqual([])
     await expect(guest.locator('#timer')).toBeEmpty()
     const a = button(guest, 'A')
     await a.tap()
@@ -230,6 +246,7 @@ test('a confirmed solve celebrates once, reactions follow the sender and reconne
   Object.assign(players[0], { solved: true, words: ['CRANE'], rows: ['ggggg'] })
   snapshot()
   await expect(page.locator('#live')).toContainText('GOD MODE')
+  await expect(page.locator('.miss')).toHaveCount(0)
   await expect(page.locator('.got-it')).toHaveCount(0)
   await button(page, 'View board for Mint').tap()
   Object.assign(players[1], { solved: true, words: ['CRANE'], rows: ['ggggg'] })

@@ -472,6 +472,17 @@ dialog input[type='checkbox']:checked::before {
   font-size: 1.7rem;
   padding: 12px 0;
 }
+@media (prefers-reduced-motion: no-preference) {
+  .miss rect {
+    animation: miss var(--duration) ease-out var(--delay);
+  }
+  @keyframes miss {
+    18% {
+      fill: #dc4653;
+      stroke: #fa727b;
+    }
+  }
+}
 #effects {
   pointer-events: none;
 }

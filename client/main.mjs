@@ -32,6 +32,7 @@ const buttons = new Map(),
   prefs = {}
 let input = new GuessInput()
 let watching = null
+let miss = null
 let data = null,
   notice = '',
   noticeUntil = 0,
@@ -78,6 +79,9 @@ function flash(message) {
   notice = message
   noticeUntil = now() + 2500
   paint()
+}
+function flashMiss(row) {
+  miss = { row, start: performance.now(), duration: 350 }
 }
 function send(m) {
   if (!online()) {
@@ -161,13 +165,16 @@ function paint() {
   const w = game.clientWidth,
     h = game.clientHeight
   const draft = input.draft
+  // Repainting replaces the SVG. Resume the pulse instead of replaying it.
+  const elapsed = miss && performance.now() - miss.start
+  const pulse = miss && elapsed < miss.duration ? { ...miss, elapsed } : null
   const t = now()
   if (watching && !data.players.some((p) => p.id === watching && watchable(data, p, t)))
     watching = null
   const art = render(
     w,
     h,
-    { ...data, ...prefs, draft, notice, noticeUntil, watching, reconnecting: !online() },
+    { ...data, ...prefs, draft, pulse, notice, noticeUntil, watching, reconnecting: !online() },
     t
   )
   effects.place(art.stats)
@@ -237,6 +244,7 @@ function press(key) {
   }
   if (key.startsWith('kick-')) return kick(key.slice(5))
   if (!canType()) return
+  if (miss?.row === data.players[0].words.length) miss = null
   notice = ''
   if (key === 'Enter') {
     const guess = input.submit(prefs.hard)
@@ -286,16 +294,22 @@ function receive(msg, first) {
       $('rename-error').textContent = msg.error
       return
     }
-    if (!msg.action || msg.action === 'guess') input.reject()
+    if (!msg.action || msg.action === 'guess') {
+      const guess = input.request()
+      if (guess) flashMiss(guess.round)
+      input.reject()
+    }
     flash(msg.error)
     return
   }
   const me = msg.players[0],
     fresh = data?.game !== msg.game
   if (fresh) watching = null
-  rememberReceipt(receiptFor(msg, receipt, input.request()))
+  const guess = input.request()
+  rememberReceipt(receiptFor(msg, receipt, guess))
   input.observe(msg)
   if (fresh) {
+    miss = null
     effects.clear()
     if (picker.open) picker.close()
     confetti.reset()
@@ -305,6 +319,11 @@ function receive(msg, first) {
   const retry = first && input.request()
   if (retry) connection.send(retry)
   const timedOut = !fresh && me.auto !== data.players[0].auto && me.auto === me.words.length - 1
+  // A miss may be acknowledged while the other players are still guessing,
+  // or already scored if we were last to submit.
+  if (guess && !first && !fresh && !timedOut && !me.solved) {
+    if ((me.pending || me.words[guess.round]) === guess.word) flashMiss(guess.round)
+  }
   if (first || me.name !== data?.players[0].name) {
     $('save-name').disabled = false
     if (rename.open) rename.close()
