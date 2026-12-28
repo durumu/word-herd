@@ -1,3 +1,4 @@
+import { layout } from './layout.mjs'
 import { medalSuffix, rankedScores } from './scoreboard.mjs'
 import { clockPhase } from '../shared/turn.mjs'
 const clueNames = { g: 'correct', y: 'misplaced', n: 'absent' }
@@ -99,14 +100,13 @@ export function render(w, h, state, now = Date.now()) {
   const hit = (action, name, x, y, width, height) =>
     controls.push({ action, name, x, y, width, height })
   let svg = rect(0, 0, w, h, 0, bg)
-  const head = Math.min(53, Math.max(42, h * 0.077)),
-    bar = Math.min(48, Math.max(40, h * 0.069))
-  const bottom = Math.round(Math.min(12, h * 0.015))
-  const keyH = Math.max(35, Math.min(57, Math.round(h * 0.0705)))
-  const keyGap = Math.min(7, Math.max(4, Math.round(h * 0.009)))
-  const kb = h - 3 * keyH - 2 * keyGap - bottom,
-    area = kb - bar - head
-  const titleSize = Math.min(21, w * 0.053)
+  const { desktop, head, bar, keyH, keyGap, kb, keyboardX, keyboardW, boards } = layout(
+    w,
+    h,
+    players
+  )
+  const inset = desktop ? Math.round(w * 0.028) : 12
+  const titleSize = desktop ? 24 : Math.min(21, w * 0.053)
   const cy = head / 2
   // The logo and the view picker stay at the edges as the screen widens.
   const mark =
@@ -115,9 +115,11 @@ export function render(w, h, state, now = Date.now()) {
     rect(0, 12, 10, 10, 2.5, white) +
     rect(12, 12, 10, 10, 2.5, green)
   svg +=
-    group(13, cy - 11, 1, mark) + label(42, cy, 'Word Herd', titleSize, white, 800, 'start', -0.7)
-  const roomX = w * 0.553,
+    group(inset + 1, cy - (desktop ? 13 : 11), desktop ? 1.18 : 1, mark) +
+    label(inset + (desktop ? 36 : 30), cy, 'Word Herd', titleSize, white, 800, 'start', -0.7)
+  const roomX = desktop ? w / 2 : w * 0.553,
     roomSize = Math.min(16, w * 0.041)
+  if (desktop) svg += rect(roomX - 55, cy - 19, 110, 38, 12, 'var(--button, #252a32)')
   svg += label(roomX - 10, cy, state.room, roomSize, 'var(--text, #e4eaf1)', 700, 'middle', 1.35)
   svg += group(
     roomX + roomSize * 1.25,
@@ -126,17 +128,23 @@ export function render(w, h, state, now = Date.now()) {
     path('M5 4V2.5Q5 1 7 1H14Q16 1 16 3V10Q16 12 14 12H13', 'none', dim, 1.5) +
       rect(1, 5, 11, 11, 2.5, 'none', dim, 1.5)
   )
-  hit('copy', 'Copy invitation link for ' + state.room, roomX - 40, 0, Math.min(84, w * 0.24), head)
+  hit(
+    'copy',
+    'Copy invitation link for ' + state.room,
+    roomX - (desktop ? 55 : 40),
+    0,
+    desktop ? 110 : Math.min(84, w * 0.24),
+    head
+  )
   // Native buttons hold the two Lucide icons. Keep their full tap areas
   // separate from the adjacent invite link even on a 320px screen.
-  const iconSize = 44
-  hit('scores', 'Scoreboard', w - 8 - 2 * iconSize, 0, iconSize, head)
-  hit('settings', 'Settings', w - 8 - iconSize, 0, iconSize, head)
-  svg += rect(12, head - 1, w - 24, 1, 0, line)
+  const iconSize = desktop ? 48 : 44
+  hit('scores', 'Scoreboard', w - inset + 4 - 2 * iconSize, 0, iconSize, head)
+  hit('settings', 'Settings', w - inset + 4 - iconSize, 0, iconSize, head)
+  svg += rect(inset, head - 1, w - 2 * inset, 1, 0, line)
 
-  function board(index, x, y, bw, bh, nameH) {
-    const large = index < 0,
-      gap = large ? Math.min(5, bw * 0.02) : Math.max(1.45, bw * 0.029)
+  function board(index, { x, y, bw, bh, nameH, gap }) {
+    const large = index < 0
     const tw = (bw - 4 * gap) / 5,
       th = (bh - nameH - 5 * gap) / 6
     const size = Math.min(tw, th)
@@ -153,7 +161,7 @@ export function render(w, h, state, now = Date.now()) {
         x + bw / 2,
         nameY,
         fit(player.name, Math.floor((bw - (own ? 0 : 38)) / 13), medal),
-        16,
+        desktop ? 20 : 16,
         own ? white : green,
         700,
         'middle',
@@ -163,24 +171,28 @@ export function render(w, h, state, now = Date.now()) {
         svg += group(x + 10, nameY, 1, path('M-5 0H3Q7 0 7 4V6M-1 -4L-5 0L-1 4', 'none', green, 2))
     } else {
       const late = player === last
-      const fs = Math.max(10, Math.min(14, bw / 5.2, nameH * 0.79))
+      const fs = desktop
+        ? Math.max(11, Math.min(17, bw / 7))
+        : Math.max(10, Math.min(14, bw / 5.2, nameH * 0.79))
       const max = Math.max(4, Math.floor(bw / (fs * 0.7)))
       const parts = player.name.split(' ')
       const split = nameH >= 26 && parts.length > 1 && player.name.length + (medal ? 2 : 0) > max
       if (split) {
+        const lineSize = desktop ? Math.min(fs, (nameH - 3) / 2) : fs
+        const lineLength = Math.floor(bw / (lineSize * 0.7))
         svg += label(
           x + bw / 2,
-          nameY - fs * 0.36,
-          fit(parts[0], max),
-          fs,
+          nameY - lineSize * 0.36,
+          fit(parts[0], lineLength),
+          lineSize,
           late ? warning : white,
           600
         )
         svg += label(
           x + bw / 2,
-          nameY + fs * 0.67,
-          fit(parts.slice(1).join(' '), max, medal),
-          fs,
+          nameY + lineSize * 0.67,
+          fit(parts.slice(1).join(' '), lineLength, medal),
+          lineSize,
           late ? warning : white,
           600
         )
@@ -273,33 +285,9 @@ export function render(w, h, state, now = Date.now()) {
       )
     }
   }
-  const inset = w * 0.035,
-    usable = w - 2 * inset,
-    top = head + 6,
-    avail = area - 8
+  for (const [i, box] of boards.entries()) board(i - 1, box)
   const n = players.length - 1
-  // Split larger rooms evenly, keeping the player's board centered.
-  const sides = n > 5 ? 2 : n ? 1 : 0
-  const count = Math.ceil(n / Math.max(1, sides))
-  const slice = count ? Math.min(160, (avail - 5 * (count - 1)) / count) : 0
-  const mw =
-    sides === 2
-      ? Math.min(w * 0.17, Math.max(w * 0.136, (slice - 16) * 0.86))
-      : n
-        ? Math.min(usable * (n >= 4 ? 0.19 : 0.28), Math.max(usable * 0.14, (slice - 18) * 0.97))
-        : 0
-  const pad = sides === 2 ? Math.round(w * 0.026) : 17
-  const bigW = Math.min(usable - sides * (mw + pad), (avail - 30) * 0.94)
-  const left = (w - bigW - (sides === 1 ? mw + pad : 0)) / 2
-  board(-1, left, top, bigW, avail, 30)
-  for (let i = 0; i < n; i++) {
-    const west = sides === 2 && i < count
-    const row = i % count
-    const x = west ? left - pad - mw : left + bigW + pad
-    const long = players[i + 1].name.includes(' ') && players[i + 1].name.length > 7
-    const nameH = long && slice >= 74 ? 26 : Math.min(23, Math.max(13, slice * 0.23))
-    board(i, x, top + row * (slice + 5), mw, slice, nameH)
-  }
+  const edge = keyboardX + keyboardW
   const statusY = kb - bar / 2
   const message = state.reconnecting
     ? 'Reconnecting…'
@@ -309,14 +297,14 @@ export function render(w, h, state, now = Date.now()) {
   const timed = !end && remaining !== null
   const react = n > 0 && !state.reconnecting
   const right = end ? 100 : me.pending || me.solved ? 0 : 78
-  const actionX = w - right - (react ? 46 : 0)
+  const actionX = edge - right - (react ? 46 : 0)
   if (react) hit('react', 'React', actionX, kb - bar, 44, bar - keyGap / 2)
-  const space = actionX - (timed ? 81 : 11)
-  const statusSize = Math.min(16, (space - 18) / (message.length * 0.53))
+  const space = actionX - keyboardX - (timed ? 81 : 11)
+  const statusSize = Math.min(desktop ? 17 : 16, (space - 18) / (message.length * 0.53))
   if (timed) {
     const tint = remaining <= 5 ? 'var(--urgent, #ffac9e)' : warning
     svg += rect(
-      13,
+      keyboardX + 13,
       statusY - 14,
       61,
       28,
@@ -324,13 +312,13 @@ export function render(w, h, state, now = Date.now()) {
       remaining <= 5 ? 'var(--urgent-bg, #422425)' : 'var(--clock-bg, #342e1e)'
     )
     svg +=
-      clock(27, statusY, 7, tint) +
-      label(52, statusY, remaining + 's', remaining >= 100 ? 12 : 14, tint, 700)
+      clock(keyboardX + 27, statusY, 7, tint) +
+      label(keyboardX + 52, statusY, remaining + 's', remaining >= 100 ? 12 : 14, tint, 700)
   }
   const god = message === 'GOD MODE'
   const subline = god && waiting
   if (god) {
-    const cx = (actionX + (timed ? 80 : 0)) / 2
+    const cx = (actionX + keyboardX + (timed ? 80 : 0)) / 2
     svg += label(
       cx,
       statusY - (subline ? 9 : 0),
@@ -350,22 +338,32 @@ export function render(w, h, state, now = Date.now()) {
         pale,
         550
       )
-  } else svg += label(timed ? 83 : 14, statusY, message, statusSize, white, 550, 'start', -0.2)
+  } else
+    svg += label(
+      keyboardX + (timed ? 83 : 14),
+      statusY,
+      message,
+      statusSize,
+      white,
+      550,
+      'start',
+      -0.2
+    )
   if (right) {
     const action = end ? 'Next game' : 'Clear'
-    svg += rect(w - right, statusY - 9, 1, 18, 0, line)
+    svg += rect(edge - right, statusY - 9, 1, 18, 0, line)
     if (!end)
       svg += group(
-        w - 60,
+        edge - 60,
         statusY,
         0.88,
         path('M-7 -2 A7 7 0 1 1 -6.5 3 M-7 -7V-2H-2', 'none', dim, 2)
       )
-    svg += label(w - 11, statusY, action, 14, end ? green : dim, 600, 'end')
+    svg += label(edge - 11, statusY, action, 14, end ? green : dim, 600, 'end')
     hit(
       end ? 'next' : 'Reset',
       end ? 'Next game' : action,
-      w - right,
+      edge - right,
       kb - bar,
       right,
       bar - keyGap / 2
@@ -379,14 +377,14 @@ export function render(w, h, state, now = Date.now()) {
     })
   )
   const margin = 7,
-    gap = 5,
-    unit = (w - margin * 2 + gap) / 10
+    gap = desktop ? keyGap : 5,
+    unit = (keyboardW - margin * 2 + gap) / 10
   ;[
     ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'],
     [...'ASDFGHJKL'],
     ['Enter', ...'ZXCVBNM', 'Backspace'],
   ].forEach((row, i) => {
-    let x = margin + (i === 1 ? unit / 2 : 0)
+    let x = keyboardX + margin + (i === 1 ? unit / 2 : 0)
     const y = kb + (keyH + keyGap) * i
     row.forEach((key) => {
       const size = key.length > 1 ? 1.5 : 1,

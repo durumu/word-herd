@@ -402,3 +402,79 @@ test('installed iPhone layout keeps a solid top edge and fits eleven players', a
     )
   ).toBe(true)
 })
+
+test('desktop and split windows reflow live rooms without moving input off the main board', async ({
+  browser,
+  baseURL,
+}) => {
+  const page = await browser.newPage({ baseURL, viewport: { width: 1440, height: 900 } })
+  try {
+    const players = Array.from({ length: 11 }, (_, i) => ({
+      id: String(i),
+      name: i === 0 ? 'Blue' : 'Player ' + i,
+      rows: [],
+      words: [],
+      solved: false,
+      pending: '',
+    }))
+    let snapshot
+    await page.routeWebSocket('**/api/room/HERD', (ws) => {
+      snapshot = (n) =>
+        ws.send(
+          JSON.stringify({
+            stage: 'playing',
+            game: 1,
+            round: 0,
+            room: 'HERD',
+            seconds: 60,
+            serverNow: Date.now(),
+            players: players.slice(0, n),
+          })
+        )
+      ws.onMessage((raw) => {
+        if (JSON.parse(raw).type === 'join') snapshot(3)
+      })
+    })
+    await page.goto('/wordherd/j/herd')
+    await page.locator('#name').fill('Blue')
+    await button(page, 'Join').click()
+    await expect(button(page, 'Rename Blue')).toBeVisible()
+    await page.keyboard.type('BA')
+    for (const [width, height, count] of [
+      [1440, 900, 3],
+      [859, 907, 8],
+      [859, 907, 11],
+      [1720, 994, 11],
+      [720, 660, 5],
+    ]) {
+      await page.setViewportSize({ width, height })
+      snapshot(count)
+      await expect(page.locator('#summary')).toContainText('Player ' + (count - 1) + '.')
+      await expect
+        .poll(async () => (await page.locator('#game').boundingBox()).width)
+        .toBe(Math.min(width, 1440))
+      const center = async (name) => {
+        const box = await button(page, name).boundingBox()
+        return box.x + box.width / 2
+      }
+      await expect.poll(async () => await center('Rename Blue')).toBeCloseTo(width / 2, 0)
+      expect(((await center('Q')) + (await center('P'))) / 2).toBeCloseTo(width / 2, 0)
+      expect(await center('Copy invitation link for HERD')).toBeCloseTo(width / 2, 0)
+      const enter = await button(page, 'Enter').boundingBox()
+      expect(enter.y + enter.height).toBeLessThanOrEqual(height)
+      await expect(page.locator('#live')).toContainText('Current guess B A')
+    }
+    await button(page, 'L').click()
+    await expect(page.locator('#live')).toContainText('Current guess B A L')
+    Object.assign(players[0], { solved: true, words: ['BALMY'], rows: ['ggggg'] })
+    snapshot(11)
+    await button(page, 'View board for Player 5').click()
+    await expect(page.locator('#summary')).toHaveText(/^Player 5\./)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await expect(page.locator('#summary')).toHaveText(/^Player 5\./)
+    await page.getByRole('button', { name: 'Return to my board' }).first().click()
+    await expect(page.locator('#summary')).toHaveText(/^Blue, you/)
+  } finally {
+    await page.close()
+  }
+})

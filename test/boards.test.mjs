@@ -22,6 +22,8 @@ test('board inspection follows the right player, protects unsolved views and res
       [390, 664],
       [390, 844],
       [430, 900],
+      [859, 907],
+      [1440, 900],
     ]) {
       const art = screen(me, lily.id, w, h)
       assert.match(art.descriptions[0], /^Player 1\./)
@@ -147,5 +149,58 @@ test('rename, inspect and reaction targets stay separate through a tie', async (
           )
     }
     assert.equal(render(w, h, { ...after, reconnecting: true }).message, 'Reconnecting…')
+  }
+})
+
+test('desktop boards stay square and controls stay clear from solo to eleven players', () => {
+  const s = emptyRoom('PLAY', 0)
+  const overlaps = (a, b) =>
+    a.x < b.x + b.width - 0.01 &&
+    b.x < a.x + a.width - 0.01 &&
+    a.y < b.y + b.height - 0.01 &&
+    b.y < a.y + a.height - 0.01
+  for (let n = 1; n <= 11; n++) {
+    join(s, crypto.randomUUID(), 'Player ' + n, 0)
+    const state = view(s, s.players[0], 0)
+    for (const [w, h] of [
+      [600, 540],
+      [640, 810],
+      [720, 900],
+      [768, 640],
+      [859, 907],
+      [919, 699],
+      [920, 700],
+      [1024, 768],
+      [1280, 720],
+      [1366, 768],
+      [1440, 900],
+      [1440, 1100],
+    ]) {
+      const { stats, controls } = render(w, h, state, 0)
+      const [main, ...others] = stats
+      const key = (name) => controls.find((c) => c.action === name)
+      const center = main.x + main.bw / 2
+      assert(Math.abs(center - (key('Q').x + key('P').x + key('P').width) / 2) < 0.01)
+      if (n !== 2) assert.equal(center, w / 2)
+      assert.equal(others.filter((b) => b.x < center).length, n === 2 ? 0 : Math.floor(n / 2))
+      const grids = stats.map(({ x, y, bw, bh, tw, th }) => {
+        assert.equal(tw, th)
+        assert(tw >= 8 && tw <= main.tw)
+        return { x, y, width: bw, height: bh }
+      })
+      const all = [...grids, ...controls.filter((c) => c.action !== 'rename')]
+      for (const [i, box] of all.entries()) {
+        assert(
+          box.x >= 0 &&
+            box.y >= 0 &&
+            box.x + box.width <= w + 0.01 &&
+            box.y + box.height <= h + 0.01
+        )
+        assert(
+          !all.slice(0, i).some((other) => overlaps(box, other)),
+          `${n} players at ${w}x${h}: ${JSON.stringify(box)} overlaps`
+        )
+      }
+    }
   }
 })
